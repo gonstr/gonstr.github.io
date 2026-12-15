@@ -13,7 +13,7 @@ import {
   putting,
   clamp,
 } from './course';
-import { challenges, matches, progress, saveKey, loadBest, teeDisc } from './challenges';
+import { matches, progress, saveKey, loadBest, teeDisc } from './challenges';
 import { loadPhysics } from './physics';
 import { woodsAudio } from './woodsAudio';
 import { createFairway } from './fairway';
@@ -882,7 +882,7 @@ export default function DiscGolfGame({ onClose }) {
                     </small>
                   )}
                 </div>
-                <button onClick={() => toggle('course')}>All challenges</button>
+                <button onClick={() => toggle('course')}>Scorecard</button>
                 <button onClick={restartHole}>
                   <kbd>R</kbd> Restart hole
                 </button>
@@ -920,8 +920,7 @@ export default function DiscGolfGame({ onClose }) {
             ) : (
               <>
                 <p>
-                  {completed} / {holes.length} mastered · Best score {signed(score)} · Finish each challenge
-                  to unlock the next hole
+                  {completed} / {holes.length} mastered · Best score {signed(score)}
                 </p>
                 <div className="holes">
                   {holes.map((h, i) => (
@@ -937,7 +936,6 @@ export default function DiscGolfGame({ onClose }) {
                         <small>
                           Par {h.par} · {Math.round(h.length)} m · {signed(h.elevation.at(-1))} m
                         </small>
-                        <small>{challenges[i].map((q) => q.title).join(' → ')}</small>
                       </span>
                       <em>{best[i] ? '✓ ' + best[i] : i > completed ? 'Locked' : '–'}</em>
                     </button>
