@@ -16,6 +16,7 @@ import {
   clamp,
 } from './course';
 import { matches, progress, saveKey, loadCompleted, teeDisc } from './challenges';
+import { loadBest, recordBest } from './freePlay';
 import { loadPhysics } from './physics';
 import { woodsAudio } from './woodsAudio';
 import { createFairway } from './fairway';
@@ -212,6 +213,8 @@ export default function DiscGolfGame({ onClose }) {
   const [unsaved, setUnsaved] = useState(false);
   const [number, setNumber] = useState(() => Math.min(completed, holes.length - 1));
   const [freePlay, setFreePlay] = useState(false);
+  const [bests, setBests] = useState(() => holes.map((h) => loadBest(h.name)));
+  const [bestUnsaved, setBestUnsaved] = useState(false);
   const paused = useRef(null);
   const [round, setRound] = useState(fresh);
   const [settings, setSettings] = useState(() => ({ ...stance(holes[number], tee), disc: teeDisc(number) }));
@@ -232,6 +235,15 @@ export default function DiscGolfGame({ onClose }) {
   );
   const done = over;
   const finished = freePlay ? done : passed;
+  const best = bests[number];
+  useEffect(() => {
+    if (!freePlay || !done) return;
+    const record = recordBest(hole.name, throws, best);
+    setBestUnsaved(record.unsaved);
+    if (record.best !== best) {
+      setBests((scores) => scores.map((score, i) => (i === number ? record.best : score)));
+    }
+  }, [freePlay, done, hole.name, number, throws, best]);
   const step = steps[count];
   // Show credit at impact, while the landing notice is still on screen.
   const earned = phase === 'landing' && matches(step, landed);
@@ -862,6 +874,12 @@ export default function DiscGolfGame({ onClose }) {
                       ? 'Still needed · ' + step.title
                       : 'Throw limit reached'}
               </h2>
+              {freePlay && best && (
+                <p>
+                  Personal best · {best} {best === 1 ? 'throw' : 'throws'}
+                </p>
+              )}
+              {freePlay && bestUnsaved && <small>Personal best is available in this tab only.</small>}
               {passed && number === holes.length - 1 && (
                 <p>
                   You completed all the challenges!
@@ -962,10 +980,10 @@ export default function DiscGolfGame({ onClose }) {
               <>
                 <div className="play-modes" role="group" aria-label="Play mode">
                   <button aria-pressed={!freePlay} onClick={() => freePlay && switchMode()}>
-                    Challenges
+                    Challenge Mode
                   </button>
                   <button aria-pressed={freePlay} onClick={() => !freePlay && switchMode()}>
-                    Free Play
+                    Free Play Mode
                   </button>
                 </div>
                 <p>
@@ -988,6 +1006,7 @@ export default function DiscGolfGame({ onClose }) {
                           Par {h.par} · {Math.round(h.length)} m · {signed(h.elevation.at(-1))} m
                         </small>
                       </span>
+                      {freePlay && bests[i] && <em>Best {bests[i]}</em>}
                       {!freePlay && <em>{i < completed ? '✓' : i > completed ? 'Locked' : '–'}</em>}
                     </button>
                   ))}
