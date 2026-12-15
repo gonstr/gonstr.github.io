@@ -168,11 +168,12 @@ export function matches(step, shot) {
   const facts = flightFacts(shot);
   return !!(facts && facts.run >= 15 && step.test(facts));
 }
-export function progress(index, history) {
+export function progress(index, history, freePlay = false) {
+  const holed = history.at(-1)?.result === 'Chains!';
+  if (freePlay) return { steps: [], count: 0, passed: false, over: holed, limit: null };
   const steps = challenges[index];
   let count = 0;
   for (const shot of history) if (count < steps.length && matches(steps[count], shot)) count++;
-  const holed = history.at(-1)?.result === 'Chains!';
   const limit = holes[index].par;
   const passed = holed && count === steps.length && history.length <= limit;
   return { steps, count, passed, over: holed || history.length >= limit, limit };

@@ -187,7 +187,8 @@ function PuttMeter({ horizontal, reading }) {
   );
 }
 
-const fresh = () => holes.map(() => []);
+const freshHole = () => ({ history: [], throws: 0 });
+const fresh = () => holes.map(freshHole);
 function signed(n) {
   return n > 0 ? '+' + n : String(n);
 }
@@ -210,6 +211,8 @@ export default function DiscGolfGame({ onClose }) {
   const [completed, setCompleted] = useState(loadCompleted);
   const [unsaved, setUnsaved] = useState(false);
   const [number, setNumber] = useState(() => Math.min(completed, holes.length - 1));
+  const [freePlay, setFreePlay] = useState(false);
+  const paused = useRef(null);
   const [round, setRound] = useState(fresh);
   const [settings, setSettings] = useState(() => ({ ...stance(holes[number], tee), disc: teeDisc(number) }));
   // Remember each hole's bag selection separately from the automatic putter.
@@ -219,12 +222,16 @@ export default function DiscGolfGame({ onClose }) {
   const [music, setMusic] = useState(true);
   const [sound, setSound] = useState(true);
   const [error, setError] = useState(false);
-  const hole = holes[number],
-    history = round[number],
-    last = history.at(-1);
+  const hole = holes[number];
+  const { history, throws } = round[number];
+  const last = history.at(-1);
   const lie = last?.end || tee;
-  const { steps, count, passed, over, limit } = useMemo(() => progress(number, history), [number, history]);
+  const { steps, count, passed, over, limit } = useMemo(
+    () => progress(number, history, freePlay),
+    [number, history, freePlay],
+  );
   const done = over;
+  const finished = freePlay ? done : passed;
   const step = steps[count];
   // Show credit at impact, while the landing notice is still on screen.
   const earned = phase === 'landing' && matches(step, landed);
@@ -287,7 +294,17 @@ export default function DiscGolfGame({ onClose }) {
           setPhase('landing');
           timer.current = setTimeout(
             () => {
-              setRound((r) => r.map((a, i) => (i === number ? [...a, result] : a)));
+              // Unlimited rounds only need the last flight for the lie and map.
+              setRound((r) =>
+                r.map((entry, i) =>
+                  i === number
+                    ? {
+                        throws: entry.throws + 1,
+                        history: freePlay ? [result] : [...entry.history, result],
+                      }
+                    : entry,
+                ),
+              );
               setSettings((s) => stance(hole, result.end, s));
               setPhase('ready');
             },
@@ -305,7 +322,7 @@ export default function DiscGolfGame({ onClose }) {
       engine.current = null;
       clearTimeout(timer.current);
     };
-  }, [hole, number, loaded]);
+  }, [hole, number, loaded, freePlay]);
   useEffect(() => {
     if (done && last?.result === 'Chains!') {
       engine.current?.showBasket(last);
@@ -329,14 +346,29 @@ export default function DiscGolfGame({ onClose }) {
       update({ power: stance(hole, lie).power });
     }
   }
-  function select(i, reset = false) {
-    if (i > completed) return;
+  function switchMode() {
     cancel();
-    if (reset) setRound(round.map((a, j) => (i === j ? [] : a)));
-    const nextLie = reset ? tee : round[i].at(-1)?.end || tee;
+    const resume = paused.current;
+    paused.current = { number, round, settings, selections: selections.current };
+    const start = number === holes.length - 1 && passed ? 0 : number;
+    const next = resume?.number ?? start;
+    const initial = resume?.settings ?? { ...stance(holes[next], tee), disc: selections.current[number] };
+    selections.current = resume?.selections ?? { [next]: initial.disc };
+    setSettings(initial);
+    setNumber(next);
+    setRound(resume?.round ?? fresh());
+    setFreePlay(!freePlay);
+    setLanded(null);
+  }
+  function select(i, reset = false) {
+    if (!freePlay && i > completed) return;
+    cancel();
+    if (reset) setRound(round.map((a, j) => (i === j ? freshHole() : a)));
+    const nextLie = reset ? tee : round[i].history.at(-1)?.end || tee;
     const next = stance(holes[i], nextLie);
     const saved = reset && i !== number ? undefined : selections.current[i];
-    selections.current[i] = saved ?? teeDisc(i, selections.current[number]);
+    const current = selections.current[number];
+    selections.current[i] = saved ?? (freePlay ? current : teeDisc(i, current));
     if (next.style !== 'PUTT') next.disc = selections.current[i];
     if (phase === 'flight') {
       // Stop the old flight before its finish callback can queue a landing.
@@ -424,7 +456,7 @@ export default function DiscGolfGame({ onClose }) {
         return;
       }
       if (phase === 'ready' && !e.repeat) {
-        if (e.code === 'KeyC') {
+        if (e.code === 'KeyC' && !freePlay) {
           toggle('challenges');
           return;
         }
@@ -602,9 +634,10 @@ export default function DiscGolfGame({ onClose }) {
               <strong>{String(number + 1).padStart(2, '0')}</strong>
               <span>
                 {hole.name}
+                {freePlay && ' · Free Play'}
                 <small>
                   Par {hole.par} · {Math.round(distance(lie, hole))} m ·{' '}
-                  {done ? (passed ? 'Finished' : 'Retry') : 'Shot ' + (history.length + 1)}
+                  {done ? (finished ? 'Finished' : 'Retry') : 'Shot ' + (throws + 1)}
                 </small>
               </span>
             </button>
@@ -652,7 +685,7 @@ export default function DiscGolfGame({ onClose }) {
               </button>
             </div>
           </header>
-          {!panel && !done && (
+          {!freePlay && !panel && !done && (
             <button
               className="challenge-list"
               title="Challenge details · C"
@@ -662,7 +695,7 @@ export default function DiscGolfGame({ onClose }) {
               <span className="challenge-heading">
                 <kbd>C</kbd> Details
                 <small>
-                  {history.length + Number(phase === 'landing')}/{limit} throws
+                  {throws + Number(phase === 'landing')}/{limit} throws
                 </small>
               </span>
               <span aria-live="polite">
@@ -816,16 +849,18 @@ export default function DiscGolfGame({ onClose }) {
           {done && !panel && (
             <section className={number === holes.length - 1 ? 'summary homecoming' : 'summary'}>
               <small>
-                {history.length} / {limit} throws
+                {freePlay ? throws : throws + ' / ' + limit} {freePlay && throws === 1 ? 'throw' : 'throws'}
               </small>
               <h2>
-                {passed
-                  ? number === holes.length - 1
-                    ? 'Congratulations!'
-                    : 'Challenge complete'
-                  : step
-                    ? 'Still needed · ' + step.title
-                    : 'Throw limit reached'}
+                {freePlay
+                  ? 'Hole complete'
+                  : passed
+                    ? number === holes.length - 1
+                      ? 'Congratulations!'
+                      : 'Challenge complete'
+                    : step
+                      ? 'Still needed · ' + step.title
+                      : 'Throw limit reached'}
               </h2>
               {passed && number === holes.length - 1 && (
                 <p>
@@ -834,13 +869,14 @@ export default function DiscGolfGame({ onClose }) {
                   For more challenges, contact your favourite course designer. ❤️
                 </p>
               )}
-              {!passed && <p>{step ? step.tip : 'Reach the basket in ' + limit + ' throws or fewer.'}</p>}
-              {unsaved && <small>Progress is available in this tab only.</small>}
+              {!finished && <p>{step ? step.tip : 'Reach the basket in ' + limit + ' throws or fewer.'}</p>}
+              {!freePlay && unsaved && <small>Progress is available in this tab only.</small>}
               {passed && <button onClick={() => toggle('challenges')}>Challenges</button>}
-              <button className={!passed ? 'next' : ''} onClick={restartHole}>
+              {freePlay && <button onClick={() => toggle('course')}>Holes</button>}
+              <button className={!finished ? 'next' : ''} onClick={restartHole}>
                 <kbd>R</kbd> Restart hole
               </button>
-              {passed && (
+              {finished && (
                 <button className="next" onClick={() => select((number + 1) % holes.length, true)}>
                   {number === holes.length - 1 ? 'Play again' : 'Next hole'} <Icon name="arrow" />
                 </button>
@@ -924,16 +960,26 @@ export default function DiscGolfGame({ onClose }) {
               </>
             ) : (
               <>
+                <div className="play-modes" role="group" aria-label="Play mode">
+                  <button aria-pressed={!freePlay} onClick={() => freePlay && switchMode()}>
+                    Challenges
+                  </button>
+                  <button aria-pressed={freePlay} onClick={() => !freePlay && switchMode()}>
+                    Free Play
+                  </button>
+                </div>
                 <p>
-                  {completed} / {holes.length} holes completed
+                  {freePlay
+                    ? 'All holes open · Any shot · Unlimited throws'
+                    : completed + ' / ' + holes.length + ' holes completed'}
                 </p>
                 <div className="holes">
                   {holes.map((h, i) => (
                     <button
                       key={i}
-                      disabled={i > completed}
+                      disabled={!freePlay && i > completed}
                       aria-current={number === i}
-                      onClick={() => select(i)}
+                      onClick={() => select(i, freePlay && round[i].history.at(-1)?.result === 'Chains!')}
                     >
                       <b>{String(i + 1).padStart(2, '0')}</b>
                       <span>
@@ -942,7 +988,7 @@ export default function DiscGolfGame({ onClose }) {
                           Par {h.par} · {Math.round(h.length)} m · {signed(h.elevation.at(-1))} m
                         </small>
                       </span>
-                      <em>{i < completed ? '✓' : i > completed ? 'Locked' : '–'}</em>
+                      {!freePlay && <em>{i < completed ? '✓' : i > completed ? 'Locked' : '–'}</em>}
                     </button>
                   ))}
                 </div>

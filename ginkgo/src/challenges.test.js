@@ -25,6 +25,21 @@ test('tee selections follow only the opening challenge and keep compatible discs
   expect(teeDisc(8, 7)).toBe(7);
 });
 
+test.each(holes)('$name allows unlimited Free Play without earning challenge credit', (h) => {
+  const throws = Array(h.par + 10).fill({ result: 'Fairway' });
+  expect(progress(h.id, throws, true)).toEqual({
+    passed: false,
+    over: false,
+    count: 0,
+    steps: [],
+    limit: null,
+  });
+  expect(progress(h.id, [...throws, { result: 'Chains!' }], true)).toMatchObject({
+    over: true,
+    passed: false,
+  });
+});
+
 // Disc index, lean, aim, pitch, power, and optional forehand.
 const routes = [
   [[3, 0, 0, 2, 80]],
