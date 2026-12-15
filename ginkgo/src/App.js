@@ -1,5 +1,6 @@
-import { lazy, Suspense, useEffect, useState, useCallback, useMemo, useRef } from 'react';
+import { lazy, Suspense, useEffect, useState, useCallback, useMemo } from 'react';
 import './App.css';
+const DiscGolfGame = lazy(() => import('./DiscGolfGame'));
 const FlightGuide = lazy(() => import('./FlightGuide'));
 
 const { DateTime } = require('luxon');
@@ -264,7 +265,7 @@ function Spores({ brightness }) {
   );
 }
 
-// One of the "spores" is secretly a disc golf disc — click it to open the disc golf game.
+// One of the "spores" is secretly a disc golf disc — click it to open the flight guide.
 // Floats like the others, then reappears somewhere new each cycle.
 function randomDiscDrift() {
   return {
@@ -292,7 +293,7 @@ function DiscSpore({ onClick }) {
       className="disc-spore"
       onClick={onClick}
       onAnimationIteration={(e) => e.target === e.currentTarget && setDrift(randomDiscDrift())}
-      aria-label="Play disc golf"
+      aria-label="Disc flight guide"
       style={{
         left: `${drift.left}%`,
         top: `${drift.top}%`,
@@ -310,7 +311,73 @@ function DiscSpore({ onClick }) {
   );
 }
 
+// Leaf edges in the photo, measured at 720px wide. Use the inner leaves
+// instead when the outside of the photo is cropped away.
+const catPerches = [
+  [563, 276, -16],
+  [203, 254, 8],
+  [380, 276, 3],
+  [325, 174, -12],
+  [409, 244, 6],
+];
+
+function HiddenCat({ onClick, hidden }) {
+  const [perch, setPerch] = useState(() => Math.floor(Math.random() * catPerches.length));
+  const [hiding, setHiding] = useState(false);
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
+
+  useEffect(() => {
+    if (hidden || hovered || focused) return;
+    const timer = setTimeout(() => {
+      if (hiding) {
+        const step = 1 + Math.floor(Math.random() * (catPerches.length - 1));
+        setPerch((current) => (current + step) % catPerches.length);
+      }
+      setHiding(!hiding);
+    }, hiding ? 3000 + Math.random() * 3000 : 7000 + Math.random() * 4000);
+    return () => clearTimeout(timer);
+  }, [hidden, hiding, hovered, focused]);
+
+  const [x, y, tilt] = catPerches[perch];
+  return (
+    <div className="cat-layer" style={{ '--cat-mask': `url(${process.env.PUBLIC_URL}/ginkgo-bg-mask.png)` }}>
+      <button
+        hidden={hidden}
+        className="hidden-cat"
+        aria-label="Play disc golf"
+        data-hiding={hiding && !focused}
+        data-perch={perch}
+        style={{ '--x': x, '--y': y, '--tilt': tilt + 'deg' }}
+        onMouseEnter={() => setHovered(true)}
+        onMouseLeave={() => setHovered(false)}
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
+        onClick={() => {
+          setHovered(false);
+          setFocused(false);
+          onClick();
+        }}
+      >
+        <svg viewBox="0 0 100 90" aria-hidden="true">
+          <g className="cat-eyes">
+            {[-1, 1].map(side => (
+              <g key={side} transform={`translate(${50 + side * 16} 42) rotate(${-side * 12})`}>
+                <ellipse rx="10" ry="7" fill="#151714"/>
+                <ellipse rx="8" ry="5.4" fill="#ffda60"/>
+                <ellipse rx="2.5" ry="5.4" fill="#101310"/>
+                <circle cx="-2" cy="-2" r="1.35" fill="white"/>
+              </g>
+            ))}
+          </g>
+        </svg>
+      </button>
+    </div>
+  );
+}
+
 const GUIDE_HASH = '#flight';
+const GAME_HASH = '#homeward';
 
 function App() {
   const [timeOfDay, setTimeOfDay] = useState(() => {
@@ -320,28 +387,27 @@ function App() {
   const [debugMode, setDebugMode] = useState(false);
   const [debugTimeIdx, setDebugTimeIdx] = useState(4);
   const [overrideTime, setOverrideTime] = useState(null);
-  const [guideOpen, setGuideOpen] = useState(() => window.location.hash === GUIDE_HASH);
-  const openedInApp = useRef(false);
+  const [hash, setHash] = useState(() => window.location.hash);
+  const overlayOpen = hash === GUIDE_HASH || hash === GAME_HASH;
 
   useEffect(() => {
-    const onHash = () => setGuideOpen(window.location.hash === GUIDE_HASH);
+    const onHash = () => setHash(window.location.hash);
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
 
-  const openGuide = () => {
-    openedInApp.current = true;
-    window.location.hash = GUIDE_HASH;
+  const openOverlay = (route) => {
+    window.history.pushState({ fromGinkgo: true }, '', route);
+    setHash(route);
   };
 
-  const closeGuide = useCallback(() => {
-    if (openedInApp.current) {
-      openedInApp.current = false;
+  const closeOverlay = useCallback(() => {
+    if (window.history.state?.fromGinkgo) {
       window.history.back();
     } else {
-      // Landed directly on #flight — drop the hash without leaving the site.
+      // A direct link should close onto the homepage.
       window.history.replaceState(null, '', window.location.pathname + window.location.search);
-      setGuideOpen(false);
+      setHash('');
     }
   }, []);
 
@@ -355,7 +421,7 @@ function App() {
   }, []);
 
   const handleKeyDown = useCallback((e) => {
-    if (!DEBUG || guideOpen) return;
+    if (!DEBUG || overlayOpen) return;
     if (e.key === 'd' || e.key === 'D') {
       setDebugMode((prev) => {
         if (prev) setOverrideTime(null);
@@ -377,7 +443,7 @@ function App() {
         return next;
       });
     }
-  }, [debugMode, guideOpen]);
+  }, [debugMode, overlayOpen]);
 
   useEffect(() => {
     window.addEventListener('keydown', handleKeyDown);
@@ -422,8 +488,12 @@ function App() {
       <NightOrbs brightness={activeTime.brightness} bgMask={`${process.env.PUBLIC_URL}/ginkgo-bg-mask.png`} />
       <CityLights brightness={activeTime.brightness} bgMask={`${process.env.PUBLIC_URL}/ginkgo-bg-mask.png`} />
       <Spores brightness={activeTime.brightness} />
-      <DiscSpore onClick={openGuide} />
-      {guideOpen && <Suspense fallback={null}><FlightGuide onClose={closeGuide} /></Suspense>}
+      <HiddenCat hidden={overlayOpen} onClick={() => openOverlay(GAME_HASH)} />
+      {!overlayOpen && <DiscSpore onClick={() => openOverlay(GUIDE_HASH)} />}
+      <Suspense fallback={null}>
+        {hash === GUIDE_HASH && <FlightGuide onClose={closeOverlay} />}
+        {hash === GAME_HASH && <DiscGolfGame onClose={closeOverlay} />}
+      </Suspense>
       {debugMode && (
         <div className="debug-hud">
           <div>Press D to exit debug</div>

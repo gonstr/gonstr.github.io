@@ -387,3 +387,79 @@ body {
   0%, 100% { rotate: -8deg; }
   50% { rotate: 10deg; }
 }
+
+/* Follow the same cover crop and camera drift as the 1600 × 1063 photograph. */
+.cat-layer {
+  mask-image: var(--cat-mask), linear-gradient(#0005, #0005);
+  position: absolute;
+  inset: -5%;
+  pointer-events: none;
+  mask-size: cover;
+  mask-position: center;
+  mask-repeat: no-repeat;
+  animation: ken-burns 50s ease-in-out infinite alternate;
+  --photo-width: max(110vw, 165.57vh);
+}
+
+.hidden-cat {
+  position: absolute;
+  left: calc(50% + var(--photo-width) * (var(--x) - 360) / 720);
+  top: calc(50% + var(--photo-width) * (var(--y) - 239) / 720);
+  transform: translate(-50%, -50%) rotate(var(--tilt));
+  transition: opacity .85s ease;
+  width: clamp(52px, 5.5vw, 88px);
+  aspect-ratio: 1;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.hidden-cat[data-hiding="true"] {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.hidden-cat svg {
+  opacity: .52;
+  filter: blur(clamp(1.6px, .18vw, 2.8px));
+  transform: scale(.7);
+  display: block;
+  width: 100%;
+  transition: transform .48s ease-out, opacity .38s ease, filter .32s ease;
+}
+
+.cat-eyes {
+  transform-origin: 50px 42px;
+  animation: cat-blink 8s infinite;
+}
+@keyframes cat-blink {
+  0%, 24%, 27%, 31%, 34%, 78%, 82%, 100% { transform: scaleY(1); }
+  25.5%, 32.5%, 80% { transform: scaleY(.04); }
+}
+.hidden-cat:is(:hover, :focus-visible) svg {
+  transform: scale(1);
+  opacity: 1;
+  filter: drop-shadow(0 0 6px rgba(255, 240, 200, .9));
+}
+.hidden-cat:is(:hover, :focus-visible) .cat-eyes { animation: none; }
+.hidden-cat:focus-visible { outline: 2px solid #ffda60; border-radius: 50%; }
+
+/* Alternate leaf edges for narrower crops. */
+@media (max-aspect-ratio: 11/10) {
+  .hidden-cat[data-perch="0"] {
+    left: calc(50% + var(--photo-width) * .042);
+    top: calc(50% + var(--photo-width) * .176);
+    transform: translate(-50%, -50%) rotate(16deg);
+  }
+  .hidden-cat[data-perch="1"] {
+    left: calc(50% - var(--photo-width) * .014);
+    top: calc(50% - var(--photo-width) * .133);
+    transform: translate(-50%, -50%) rotate(-10deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cat-eyes { animation: none; }
+  .hidden-cat, .hidden-cat svg { transition: none; }
+}
