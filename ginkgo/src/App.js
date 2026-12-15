@@ -1,6 +1,6 @@
-import { useEffect, useState, useCallback, useMemo, useRef } from 'react';
+import { lazy, Suspense, useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import './App.css';
-import FlightGuide from './FlightGuide';
+const FlightGuide = lazy(() => import('./FlightGuide'));
 
 const { DateTime } = require('luxon');
 
@@ -264,7 +264,7 @@ function Spores({ brightness }) {
   );
 }
 
-// One of the "spores" is secretly a disc golf disc — click it to open the flight guide.
+// One of the "spores" is secretly a disc golf disc — click it to open the disc golf game.
 // Floats like the others, then reappears somewhere new each cycle.
 function randomDiscDrift() {
   return {
@@ -292,7 +292,7 @@ function DiscSpore({ onClick }) {
       className="disc-spore"
       onClick={onClick}
       onAnimationIteration={(e) => e.target === e.currentTarget && setDrift(randomDiscDrift())}
-      aria-label="Disc flight guide"
+      aria-label="Play disc golf"
       style={{
         left: `${drift.left}%`,
         top: `${drift.top}%`,
@@ -355,7 +355,7 @@ function App() {
   }, []);
 
   const handleKeyDown = useCallback((e) => {
-    if (!DEBUG) return;
+    if (!DEBUG || guideOpen) return;
     if (e.key === 'd' || e.key === 'D') {
       setDebugMode((prev) => {
         if (prev) setOverrideTime(null);
@@ -377,7 +377,7 @@ function App() {
         return next;
       });
     }
-  }, [debugMode]);
+  }, [debugMode, guideOpen]);
 
   useEffect(() => {
     window.addEventListener('keydown', handleKeyDown);
@@ -423,7 +423,7 @@ function App() {
       <CityLights brightness={activeTime.brightness} bgMask={`${process.env.PUBLIC_URL}/ginkgo-bg-mask.png`} />
       <Spores brightness={activeTime.brightness} />
       <DiscSpore onClick={openGuide} />
-      {guideOpen && <FlightGuide onClose={closeGuide} />}
+      {guideOpen && <Suspense fallback={null}><FlightGuide onClose={closeGuide} /></Suspense>}
       {debugMode && (
         <div className="debug-hud">
           <div>Press D to exit debug</div>

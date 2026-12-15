@@ -1,0 +1,237 @@
+import R from '@dimforge/rapier3d-compat';
+import { Vector3, Quaternion } from 'three';
+import { air, launch, DT, center, width, distance, ground } from './course';
+
+let ready;
+export const loadPhysics = () => (ready ||= R.init());
+const materials = {
+  grass: [0.78, 0.14],
+  rock: [0.44, 0.63],
+  trunk: [0.58, 0.43],
+  branch: [0.38, 0.35],
+  metal: [0.26, 0.72],
+  chains: [0.7, 0],
+  brush: [1, 0],
+};
+const up = new Vector3(0, 1, 0);
+const mass = 0.175;
+
+// Physics uses positive Z down the fairway. The renderer mirrors Z.
+export function createPhysics(h) {
+  const world = new R.World({ x: 0, y: -9.81, z: 0 });
+  const stepTime = DT;
+  world.timestep = stepTime;
+  world.integrationParameters.maxCcdSubsteps = 6;
+  const events = new R.EventQueue(true),
+    surfaces = new Map();
+  function add(type, shape, x, y, z) {
+    const [friction, bounce] = materials[type];
+    const c = world.createCollider(
+      shape
+        .setTranslation(x, y, z)
+        .setFriction(friction)
+        .setRestitution(bounce)
+        .setRestitutionCombineRule(R.CoefficientCombineRule.Max),
+    );
+    surfaces.set(c.handle, type);
+    return c;
+  }
+  for (const t of h.trees) {
+    const height = t.height * (t.broad ? 0.65 : 0.83);
+    for (let i = 0; i < 3; i++)
+      add(
+        'trunk',
+        R.ColliderDesc.cylinder(height / 6, t.radius * (1 - (0.77 * (i + 0.5)) / 3)),
+        t.x,
+        t.base - 0.23 + (height * (i + 0.5)) / 3,
+        t.z,
+      );
+  }
+  for (const b of h.branches) {
+    const dir = new Vector3(b.dx, b.dy, b.dz);
+    add(
+      'branch',
+      R.ColliderDesc.capsule(dir.length() / 2, b.radius || 0.058).setRotation(
+        new Quaternion().setFromUnitVectors(up, dir.normalize()),
+      ),
+      b.x + b.dx / 2,
+      b.y + b.dy / 2,
+      b.z + b.dz / 2,
+    );
+  }
+  const y = ground(h, h.x, h.z);
+  add('metal', R.ColliderDesc.cylinder(0.31, 0.045), h.x, y + 0.31, h.z);
+  add('metal', R.ColliderDesc.cylinder(0.09, 0.48), h.x, y + 1.69, h.z);
+  add('metal', R.ColliderDesc.cylinder(0.03, 0.42), h.x, y + 0.61, h.z);
+  add('chains', R.ColliderDesc.cylinder(0.47, 0.37).setSensor(true), h.x, y + 1.13, h.z);
+  // Use thick triangular prisms under the moving disc. An infinitely thin
+  // triangle can be crossed between solver iterations by the thin rim.
+  let terrain;
+  const tiles = new Map();
+  function updateTiles(p) {
+    if (!terrain) return;
+    const { vertices, indices, nx, nz, x0, z0, dx, dz } = terrain;
+    const col = Math.floor((p.x - x0) / dx),
+      row = Math.floor((p.z - z0) / dz);
+    if (col === terrain.col && row === terrain.row) return;
+    terrain.col = col;
+    terrain.row = row;
+    const nearby = new Set();
+    for (let j = Math.max(0, row - 1); j <= Math.min(nz - 1, row + 1); j++) {
+      for (let i = Math.max(0, col - 1); i <= Math.min(nx - 1, col + 1); i++) {
+        const tile = j * nx + i;
+        nearby.add(tile);
+        if (tiles.has(tile)) continue;
+        const pieces = [];
+        for (let k = 0; k < 2; k++) {
+          const hull = [];
+          const start = tile * 6 + k * 3;
+          const a = indices[start] * 3;
+          const x = vertices[a],
+            y = vertices[a + 1],
+            z = -vertices[a + 2];
+          for (let l = 0; l < 3; l++) {
+            const offset = indices[start + l] * 3;
+            const u = vertices[offset] - x,
+              v = vertices[offset + 1] - y,
+              w = -vertices[offset + 2] - z;
+            hull.push(u, v, w, u, v - 2, w);
+          }
+          pieces.push(add('grass', R.ColliderDesc.convexHull(new Float32Array(hull)), x, y, z));
+        }
+        tiles.set(tile, pieces);
+      }
+    }
+    for (const [id, pieces] of tiles) {
+      if (nearby.has(id)) continue;
+      for (const c of pieces) {
+        surfaces.delete(c.handle);
+        world.removeCollider(c, false);
+      }
+      tiles.delete(id);
+    }
+  }
+  let disc, flight, lie, shot, hit, rest, step, brush, lastSound;
+  function start(settings, origin) {
+    if (disc) world.removeRigidBody(disc);
+    lie = origin;
+    flight = launch(h, settings, lie);
+    const { x, y, z } = flight.start;
+    disc = world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(x, y, z).setCcdEnabled(true));
+    world.createCollider(
+      R.ColliderDesc.roundCylinder(0.006, 0.104, 0.005)
+        .setMass(mass)
+        .setRestitution(0.07)
+        .setFriction(0.48)
+        .setActiveEvents(R.ActiveEvents.COLLISION_EVENTS),
+      disc,
+    );
+    disc.setLinvel(flight.velocity, true);
+    disc.setAngvel({ x: 0, y: flight.spin * (flight.putt ? 12 : 47), z: 0 }, true);
+    shot = { points: [{ x, y, z, bank: flight.lean }], settings, travel: 0 };
+    hit = false;
+    rest = 0;
+    step = 0;
+    brush = 0;
+    lastSound = -30;
+  }
+  function tick(sound) {
+    if (shot.result) return;
+    const v = disc.linvel(),
+      a = air(flight, v, step * stepTime);
+    if (!hit) {
+      // Airborne spin stabilizes the bank. Contact hands all axes to Rapier.
+      const q = new Quaternion().setFromAxisAngle(
+        new Vector3(-flight.dx, 0, -flight.dz),
+        (a.bank * Math.PI) / 180,
+      );
+      disc.setRotation(
+        q.multiply(new Quaternion().setFromAxisAngle(up, step * stepTime * disc.angvel().y)),
+        true,
+      );
+      disc.applyImpulse(
+        { x: mass * stepTime * a.x, y: mass * stepTime * a.y, z: mass * stepTime * a.z },
+        true,
+      );
+    }
+    if (brush)
+      disc.applyImpulse({ x: -v.x * 0.04 * mass, y: -v.y * 0.02 * mass, z: -v.z * 0.04 * mass }, true);
+    updateTiles(disc.translation());
+    world.step(events);
+    step++;
+    events.drainCollisionEvents((one, two, enter) => {
+      const type = surfaces.get(one) || surfaces.get(two);
+      if (!type) return;
+      if (type === 'brush') brush = Math.max(0, brush + (enter ? 1 : -1));
+      if (!enter) return;
+      // Only the uninterrupted flight counts toward shot-shape challenges.
+      shot.airCount ??= shot.points.length;
+      if (type === 'chains') {
+        shot.result = 'Chains!';
+        return;
+      }
+      if (step > 1 && step - lastSound > 12 && (!hit || Math.abs(v.y) > 1.3)) {
+        sound(type);
+        lastSound = step;
+      }
+      if (type !== 'grass') shot.contact = type;
+      if (type === 'brush') return;
+      hit = true;
+      disc.setAngularDamping(type === 'grass' ? 6 : 1.5);
+      disc.setLinearDamping(type === 'grass' ? 2.6 : 0.33);
+    });
+    const p = disc.translation();
+    const point = { ...p, rotation: disc.rotation(), bank: a.bank };
+    shot.points.push(point);
+    const vel = disc.linvel();
+    rest = hit && Math.hypot(vel.x, vel.y, vel.z) < 0.34 ? rest + 1 : 0;
+    if (p.y < -35) {
+      shot.result = 'Out of bounds';
+      shot.end = lie;
+      shot.travel = distance(lie, p);
+      return;
+    }
+    if (rest > 25 || step > 1440 || disc.isSleeping()) {
+      shot.result ||= shot.contact
+        ? shot.contact + ' hit'
+        : Math.abs(p.x - center(h, p.z)) > width(h, p.z)
+          ? 'Rough'
+          : 'Fairway';
+    }
+    if (shot.result) {
+      shot.end = point;
+      shot.travel = distance(lie, p);
+    }
+  }
+  return {
+    start,
+    advance(time, sound) {
+      while (!shot.result && step < Math.floor(time / stepTime)) tick(sound);
+      return shot;
+    },
+    terrain(mesh) {
+      const vertices = mesh.attributes.position.array;
+      const { widthSegments: nx, heightSegments: nz } = mesh.parameters;
+      terrain = {
+        vertices,
+        indices: mesh.index.array,
+        nx,
+        nz,
+        x0: vertices[0],
+        z0: -vertices[2],
+        dx: vertices[3] - vertices[0],
+        dz: vertices[2] - vertices[(nx + 1) * 3 + 2],
+      };
+    },
+    stone(x, y, z, r) {
+      add('rock', R.ColliderDesc.ball(r * 0.82), x, y - 0.16 * r, z);
+    },
+    shrub(x, y, z, r) {
+      add('brush', R.ColliderDesc.ball(r).setSensor(true), x, y, z);
+    },
+    dispose() {
+      events.free();
+      world.free();
+    },
+  };
+}

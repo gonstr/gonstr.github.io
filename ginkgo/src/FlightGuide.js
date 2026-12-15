@@ -1,496 +1,776 @@
-import { useEffect, useState } from 'react';
-import {
-  flightPath,
-  spinDirection,
-  fadeSide,
-  toSvgPath,
-  STYLES,
-  STABILITIES,
-  STYLE_LABELS,
-} from './flightPath';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { bag, holes, simulate, center, ground, distance, stance, tee, putting, clamp } from './course';
+import { quests, matches, progress, saveKey, loadBest } from './quests';
+import { loadPhysics } from './physics';
+import { woodsAudio } from './woodsAudio';
+import { createFairway } from './fairway';
 import './FlightGuide.css';
 
-const COLORS = {
-  understable: '#5ec8ff',
-  stable: '#9be28a',
-  overstable: '#ffa35e',
+const icons = {
+  music:
+    'M9 17V5l12-2v12 M9 17a3.5 2.5 0 1 1-7 0 3.5 2.5 0 1 1 7 0 M21 15a3.5 2.5 0 1 1-7 0 3.5 2.5 0 1 1 7 0',
+  musicOff: 'M3 3l18 18 M9 17v-6 M9 5l12-2v12 M9 17a3.5 2.5 0 1 1-7 0 3.5 2.5 0 1 1 7 0 M14 15q0 2.5 3.5 2.5',
+  sound: 'M3 9h4l5-4v14l-5-4H3z M16 8q4 4 0 8 M19 5q7 7 0 14',
+  mute: 'M3 9h4l5-4v14l-5-4H3z M16 10l5 5m0-5-5 5',
+  close: 'M6 6l12 12M6 18L18 6',
+  eye: 'M2 12Q12 -2 22 12Q12 26 2 12 M15 12a3 3 0 1 1-6 0a3 3 0 1 1 6 0',
+  arrow: 'M4 12h16m-7-7 7 7-7 7',
+  map: 'M2 5l7-3 6 3 7-3v17l-7 3-6-3-7 3zM9 2v17m6-14v17',
+  bag: 'M4 20V9a8 8 0 0116 0v11a2 2 0 01-2 2H6a2 2 0 01-2-2zM8 20v-7h8v7M9 7h6',
 };
-
-const SAME_SPIN = { RHBH: 'LHFH', LHFH: 'RHBH', RHFH: 'LHBH', LHBH: 'RHFH' };
-const opposite = (side) => (side === 'left' ? 'right' : 'left');
-
-/* ---------- Shared SVG pieces ---------- */
-
-function Basket({ x, y, scale = 1 }) {
+function Icon({ name }) {
   return (
-    <g transform={`translate(${x},${y}) scale(${scale})`} className="fg-basket">
-      <line x1="0" y1="-14" x2="0" y2="12" />
-      <ellipse cx="0" cy="-14" rx="7" ry="2" />
-      <path d="M-6,-13 L-4,-2 M-2,-13 L-1,-2 M2,-13 L1,-2 M6,-13 L4,-2" />
-      <path d="M-8,-2 L8,-2 L6,4 L-6,4 Z" />
-    </g>
-  );
-}
-
-function Field({ w, h, children, pad = 20 }) {
-  return (
-    <svg viewBox={`0 0 ${w} ${h}`} className="fg-field">
-      <defs>
-        <linearGradient id={`fairway-${w}-${h}`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="#1d3b2a" />
-          <stop offset="1" stopColor="#24503a" />
-        </linearGradient>
-      </defs>
-      <rect x="0" y="0" width={w} height={h} rx="12" fill={`url(#fairway-${w}-${h})`} />
-      {[0.25, 0.5, 0.75].map((f) => (
-        <line
-          key={f}
-          className="fg-distance"
-          x1="8"
-          x2={w - 8}
-          y1={h - pad - f * (h - pad * 2)}
-          y2={h - pad - f * (h - pad * 2)}
-        />
-      ))}
-      <line className="fg-centerline" x1={w / 2} x2={w / 2} y1={pad} y2={h - pad} />
-      <rect className="fg-tee" x={w / 2 - 9} y={h - pad - 2} width="18" height="12" rx="2" />
-      <Basket x={w / 2} y={pad + 4} scale={w < 160 ? 0.6 : 1} />
-      {children}
+    <svg
+      width="20"
+      height="20"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d={icons[name]} />
     </svg>
   );
 }
 
-// A disc flying along a path, decelerating as it goes.
-function FlyingDisc({ d, color, dur = 3.2, r = 6, begin = '0s' }) {
-  return (
-    <g>
-      <circle r={r} fill={color} stroke="#fff" strokeWidth="1.2" opacity="0.95">
-        <animateMotion
-          path={d}
-          dur={`${dur}s`}
-          begin={begin}
-          repeatCount="indefinite"
-          calcMode="spline"
-          keyTimes="0;1"
-          keyPoints="0;1"
-          keySplines="0.25 0.6 0.45 1"
-        />
-      </circle>
-    </g>
-  );
-}
-
-// Disc seen from above with a rotating spin arrow.
-function SpinBadge({ dir, size = 56 }) {
-  const arrow =
-    dir === 'cw'
-      ? 'M28,8 A20,20 0 0 1 48,28'
-      : 'M28,8 A20,20 0 0 0 8,28';
-  const head = dir === 'cw' ? 'M48,28 l-5,-5 m5,5 l4,-6' : 'M8,28 l5,-5 m-5,5 l-4,-6';
-  return (
-    <svg viewBox="0 0 56 56" width={size} height={size} className="fg-spin">
-      <circle cx="28" cy="28" r="22" className="fg-spin-disc" />
-      <circle cx="28" cy="28" r="15" className="fg-spin-flight" />
-      <g className={`fg-spin-rotor fg-spin-${dir}`}>
-        <path d={arrow} className="fg-spin-arrow" />
-        <path d={head} className="fg-spin-arrow" />
-      </g>
-    </svg>
-  );
-}
-
-/* ---------- Sections ---------- */
-
-const NUMBERS = [
-  {
-    name: 'Speed',
-    value: 12,
-    min: 1,
-    max: 14,
-    text: 'How fast the disc has to be thrown to fly as designed. High-speed drivers need a lot of arm speed. Thrown too slowly, they act more overstable than their numbers say.',
-  },
-  {
-    name: 'Glide',
-    value: 5,
-    min: 1,
-    max: 7,
-    text: 'How well the disc holds itself up in the air. More glide means more distance, and also less control in the wind.',
-  },
-  {
-    name: 'Turn',
-    value: -1,
-    min: -5,
-    max: 1,
-    text: 'High-speed stability: how much the disc drifts against its fade in the first part of the flight. More negative means more understable.',
-  },
-  {
-    name: 'Fade',
-    value: 3,
-    min: 0,
-    max: 5,
-    text: 'Low-speed stability: how hard the disc hooks at the end as it slows down. Higher means more overstable.',
-  },
-];
-
-function Gauge({ value, min, max }) {
-  const pct = (v) => ((v - min) / (max - min)) * 100;
-  return (
-    <svg viewBox="0 0 120 26" className="fg-gauge">
-      <rect x="0" y="10" width="120" height="6" rx="3" className="fg-gauge-track" />
-      <rect x="0" y="10" width={(pct(value) / 100) * 120} height="6" rx="3" className="fg-gauge-fill" />
-      <circle cx={(pct(value) / 100) * 120} cy="13" r="6" className="fg-gauge-knob" />
-      <text x="0" y="26" className="fg-gauge-label">{min}</text>
-      <text x="120" y="26" textAnchor="end" className="fg-gauge-label">{max}</text>
-    </svg>
-  );
-}
-
-function FlightNumbers() {
-  return (
-    <section className="fg-section">
-      <h2>1. The four flight numbers</h2>
-      <p>
-        Most discs are printed with four numbers, like <strong className="fg-mono">12 | 5 | −1 | 3</strong>.
-        Turn and fade together describe the disc's <em>stability</em>.
-      </p>
-      <div className="fg-numbers">
-        {NUMBERS.map((n) => (
-          <div key={n.name} className="fg-card">
-            <div className="fg-card-head">
-              <span>{n.name}</span>
-              <span className="fg-big">{n.value > 0 && n.name === 'Turn' ? `+${n.value}` : n.value}</span>
-            </div>
-            <Gauge {...n} />
-            <p>{n.text}</p>
-          </div>
-        ))}
-      </div>
-    </section>
-  );
-}
-
-function StabilityCompare() {
-  const w = 260;
-  const h = 360;
-  return (
-    <section className="fg-section">
-      <h2>2. Understable, stable, overstable</h2>
-      <div className="fg-split">
-        <Field w={w} h={h}>
-          {STABILITIES.map((s, i) => {
-            const d = toSvgPath(flightPath('RHBH', s), w, h);
-            return (
-              <g key={s}>
-                <path d={d} className="fg-path" stroke={COLORS[s]} />
-                <FlyingDisc d={d} color={COLORS[s]} begin={`${i * 0.15}s`} />
-              </g>
-            );
-          })}
-        </Field>
-        <div>
-          <p className="fg-note">Right-hand backhand, seen from above with the basket straight ahead.</p>
-          <ul className="fg-legend">
-            <li>
-              <span className="fg-dot" style={{ background: COLORS.understable }} />
-              <strong>Understable</strong> (e.g. 9 | 5 | −3 | 1): turns to the <em>right</em> at high speed
-              and doesn't fade much back. Good for long straight lines, turnovers and players with less arm speed.
-            </li>
-            <li>
-              <span className="fg-dot" style={{ background: COLORS.stable }} />
-              <strong>Stable</strong> (e.g. 7 | 5 | 0 | 2): flies mostly straight, then fades gently
-              to the left at the end.
-            </li>
-            <li>
-              <span className="fg-dot" style={{ background: COLORS.overstable }} />
-              <strong>Overstable</strong> (e.g. 9 | 3 | 0 | 4): won't turn, and hooks hard to the
-              <em> left</em> as it slows. Predictable in headwinds, good for skips, hyzers and big power throwers.
-            </li>
-          </ul>
-          <p className="fg-note">
-            "Left" and "right" are only true for this throw. Which way a disc fades depends on which way it{' '}
-            <strong>spins</strong>. See below.
-          </p>
-        </div>
-      </div>
-    </section>
-  );
-}
-
-function Simulator() {
-  const [style, setStyle] = useState('RHBH');
-  const [stability, setStability] = useState('overstable');
-  const w = 280;
-  const h = 380;
-  const dir = spinDirection(style);
-  const fade = fadeSide(style);
-  const turn = opposite(fade);
-
-  const captions = {
-    understable: `It turns to the ${turn} at high speed, then fades back only a little to the ${fade}.`,
-    stable: `It flies close to straight, with a gentle fade to the ${fade} at the end.`,
-    overstable: `It resists turning and hooks hard to the ${fade} as it slows down.`,
-  };
-
-  return (
-    <section className="fg-section">
-      <h2>3. Try it: hand, throw and stability</h2>
-      <div className="fg-controls">
-        <div className="fg-toggle">
-          {STYLES.map((s) => (
-            <button key={s} className={s === style ? 'active' : ''} onClick={() => setStyle(s)}>
-              {STYLE_LABELS[s]}
-            </button>
-          ))}
-        </div>
-        <div className="fg-toggle">
-          {STABILITIES.map((s) => (
-            <button
-              key={s}
-              className={s === stability ? 'active' : ''}
-              style={s === stability ? { background: COLORS[s], color: '#0b1520' } : null}
-              onClick={() => setStability(s)}
-            >
-              {s[0].toUpperCase() + s.slice(1)}
-            </button>
-          ))}
-        </div>
-      </div>
-      <div className="fg-split">
-        <Field w={w} h={h} key={`${style}-${stability}`}>
-          {STABILITIES.filter((s) => s !== stability).map((s) => (
-            <path key={s} d={toSvgPath(flightPath(style, s), w, h)} className="fg-path fg-ghost" stroke={COLORS[s]} />
-          ))}
-          {(() => {
-            const d = toSvgPath(flightPath(style, stability), w, h);
-            return (
-              <>
-                <path d={d} className="fg-path fg-path-main" stroke={COLORS[stability]} />
-                <FlyingDisc d={d} color={COLORS[stability]} r={7} />
-              </>
-            );
-          })()}
-          <text x={14} y={h - 12} className="fg-side-label">← left</text>
-          <text x={w - 14} y={h - 12} textAnchor="end" className="fg-side-label">right →</text>
-        </Field>
-        <div className="fg-sim-info">
-          <div className="fg-spin-row">
-            <SpinBadge dir={dir} />
-            <div>
-              <div className="fg-big-label">{STYLE_LABELS[style]}</div>
-              <div>
-                spins <strong>{dir === 'cw' ? 'clockwise' : 'counter-clockwise'}</strong> seen from above
-              </div>
-            </div>
-          </div>
-          <p>
-            <strong style={{ color: COLORS[stability] }}>{stability[0].toUpperCase() + stability.slice(1)}:</strong>{' '}
-            {captions[stability]}
-          </p>
-          <div className="fg-callout">
-            <div>
-              Overstable fades <strong>{fade}</strong>, understable turns <strong>{turn}</strong>.
-            </div>
-            <div>
-              Same flight as a <strong>{STYLE_LABELS[SAME_SPIN[style]].toLowerCase()}</strong>, because they spin
-              the same way.
-            </div>
-          </div>
-          <p className="fg-note">
-            Switch between backhand and forehand, or between right and left hand, and the whole flight mirrors.
-            The disc doesn't care which hand threw it. Only the spin direction matters.
-          </p>
-        </div>
-      </div>
-    </section>
-  );
-}
-
-function WhySpin() {
-  const [dir, setDir] = useState('cw');
-  const cw = dir === 'cw';
-  // Front of disc (direction of travel) is up. The upward push at the front
-  // "arrives" 90° later in the direction of spin.
-  const riseX = cw ? 150 : 50;
-  const bankSide = cw ? 'left' : 'right';
-  const quarterArc = cw ? 'M100,30 A70,70 0 0 1 166,92' : 'M100,30 A70,70 0 0 0 34,92';
-  const quarterHead = cw ? 'M166,92 l-9,-3 m9,3 l1,-9' : 'M34,92 l9,-3 m-9,3 l-1,-9';
-
-  return (
-    <section className="fg-section">
-      <h2>4. Why spin decides the direction</h2>
-      <div className="fg-why">
-        <div className="fg-card">
-          <h3>A. Lift pushes the nose up</h3>
-          <svg viewBox="0 0 260 150" className="fg-diagram">
-            {[40, 62, 108, 126].map((y, i) => (
-              <path
-                key={y}
-                className="fg-air"
-                d={i < 2 ? `M0,${y} C70,${y} 90,${y - 24} 130,${y - 26} S210,${y} 260,${y}` : `M0,${y} L260,${y}`}
-              />
-            ))}
-            <path className="fg-airfoil" d="M60,92 C80,66 180,64 205,88 C208,92 206,96 200,96 L66,96 C60,96 58,94 60,92 Z" />
-            <circle cx="130" cy="88" r="5" className="fg-com" />
-            <text x="118" y="122" className="fg-small">centre of mass</text>
-            <line x1="165" y1="84" x2="165" y2="30" className="fg-force" />
-            <path d="M159,38 L165,28 L171,38" className="fg-force" />
-            <text x="172" y="36" className="fg-small fg-force-text">lift</text>
-            <path d="M212,70 A28,28 0 0 0 196,46" className="fg-torque" />
-            <path d="M196,46 l2,9 m-2,-9 l8,3" className="fg-torque" />
-            <text x="10" y="20" className="fg-small">→ direction of flight</text>
-          </svg>
-          <p>
-            Lift acts slightly ahead of the disc's centre, so it tries to <strong>tip the nose up</strong>. How far
-            ahead depends on the disc's shape and its speed.
-          </p>
-        </div>
-
-        <div className="fg-card">
-          <h3>B. Spin turns that into a roll</h3>
-          <div className="fg-toggle fg-toggle-small">
-            <button className={cw ? 'active' : ''} onClick={() => setDir('cw')}>Clockwise (RHBH / LHFH)</button>
-            <button className={!cw ? 'active' : ''} onClick={() => setDir('ccw')}>Counter-clockwise (RHFH / LHBH)</button>
-          </div>
-          <svg viewBox="0 0 200 200" className="fg-diagram fg-diagram-square">
-            <circle cx="100" cy="100" r="70" className="fg-top-disc" />
-            <circle cx="100" cy="100" r="50" className="fg-spin-flight" />
-            <g className={`fg-spin-rotor fg-spin-${dir} fg-rotor-big`}>
-              <path d={cw ? 'M100,58 A42,42 0 0 1 142,100' : 'M100,58 A42,42 0 0 0 58,100'} className="fg-spin-arrow" />
-              <path d={cw ? 'M100,142 A42,42 0 0 1 58,100' : 'M100,142 A42,42 0 0 0 142,100'} className="fg-spin-arrow" />
-            </g>
-            <circle cx="100" cy="30" r="7" className="fg-push" />
-            <circle cx="100" cy="30" r="2" fill="#fff" />
-            <text x="100" y="16" textAnchor="middle" className="fg-small">push up here (nose)</text>
-            <path d={quarterArc} className="fg-precess" />
-            <path d={quarterHead} className="fg-precess" />
-            <circle cx={riseX + (cw ? 20 : -20)} cy="100" r="7" className="fg-push" />
-            <text
-              x={cw ? 196 : 4}
-              y="128"
-              textAnchor={cw ? 'end' : 'start'}
-              className="fg-small fg-precess-text"
-            >
-              …shows up here
-            </text>
-            <text x="100" y="196" textAnchor="middle" className="fg-small">↑ direction of flight</text>
-          </svg>
-          <p>
-            A spinning disc acts like a gyroscope: a push shows up <strong>90° later in the direction of spin</strong>.
-            Nose-up becomes "{cw ? 'right' : 'left'} side up". The disc banks to the <strong>{bankSide}</strong>, lift
-            tilts with it, and the disc curves {bankSide}. That's the fade.
-          </p>
-        </div>
-
-        <div className="fg-card fg-wide">
-          <h3>C. Speed changes the balance: turn first, fade last</h3>
-          <SpeedPhases />
-          <p>
-            <strong>Fast:</strong> on an understable disc, lift sits at or behind the centre, so the nose is pushed
-            <em> down</em>. Spin turns that into a bank the other way: the high-speed <em>turn</em>.
-            <br />
-            <strong>Slow:</strong> as the disc loses speed, lift always moves forward and the nose-up push wins. Every
-            disc eventually fades. Overstable discs have lift far forward from the start, so they never turn and fade
-            early and hard.
-          </p>
-          <p className="fg-note">
-            Release angle adds to all of this. Tilting the disc toward its fade side (hyzer) adds fade, and tilting it
-            the other way (anhyzer) adds turn.
-          </p>
-        </div>
-      </div>
-    </section>
-  );
-}
-
-function SpeedPhases() {
-  const w = 520;
-  const h = 200;
-  // Lay the RHBH understable path on its side: downfield = right.
-  const pts = flightPath('RHBH', 'understable');
-  const toXY = (p) => [20 + p.y * (w - 60), 70 + p.x * 260];
-  const seg = (a, b) =>
-    pts
-      .slice(a, b + 1)
-      .map((p, i) => `${i ? 'L' : 'M'}${toXY(p).map((n) => n.toFixed(1)).join(',')}`)
+function MapView({ hole, shot, show, lie, previous, aim }) {
+  const line = Array.from({ length: 80 }, (_, i) => {
+    const z = (i * hole.z) / 79;
+    return center(hole, z) + ',' + -z;
+  }).join(' ');
+  const mid = (Math.max(...hole.line) + Math.min(...hole.line)) / 2;
+  const span = hole.z + 58;
+  const trace = (path) =>
+    path.points
+      .filter((_, i) => i % 3 === 0)
+      .map((p) => p.x + ',' + -p.z)
       .join(' ');
-  const n = pts.length - 1;
-  const zones = [
-    { from: 0, to: Math.round(n * 0.35), color: '#5ec8ff', label: 'Fast: turn', lx: 70 },
-    { from: Math.round(n * 0.35), to: Math.round(n * 0.65), color: '#cfe8ff', label: 'Glide', lx: 250 },
-    { from: Math.round(n * 0.65), to: n, color: '#ffa35e', label: 'Slow: fade', lx: 430 },
-  ];
-  return (
-    <svg viewBox={`0 0 ${w} ${h}`} className="fg-diagram fg-phases">
-      {zones.map((z) => (
-        <g key={z.label}>
-          <path d={seg(z.from, z.to)} className="fg-path fg-path-main" stroke={z.color} />
-          <text x={z.lx} y="22" textAnchor="middle" className="fg-small" fill={z.color}>
-            {z.label}
-          </text>
-        </g>
-      ))}
-      <text x="20" y={h - 10} className="fg-small">thrower</text>
-      <text x={w - 10} y={h - 10} textAnchor="end" className="fg-small">downfield → (seen from above, RHBH)</text>
-    </svg>
+  const mx = clamp(lie.x, mid - span * 0.32, mid + span * 0.32),
+    mz = clamp(lie.z, -18, hole.z + 18);
+  const heights = useMemo(
+    () =>
+      Array.from({ length: 65 }, (_, i) => {
+        const z = (hole.z * i) / 64;
+        return ground(hole, center(hole, z), z);
+      }),
+    [hole],
   );
-}
-
-function CheatSheet() {
-  const w = 130;
-  const h = 180;
+  const top = Math.max(...heights);
+  const scale = 26 / Math.max(18, top - Math.min(...heights));
+  const profileY = (y) => 6 + (top - y) * scale;
+  const progress = clamp(lie.z / hole.z, 0, 1);
+  const profile = heights.map((y, i) => 10 + (110 * i) / 64 + ',' + profileY(y)).join(' ');
+  const rise = Math.round(heights.at(-1) - ground(hole, lie.x, lie.z));
   return (
-    <section className="fg-section">
-      <h2>5. Cheat sheet</h2>
-      <div className="fg-cheat">
-        {STYLES.map((st) => (
-          <div key={st} className="fg-card fg-cheat-card">
-            <div className="fg-cheat-head">
-              <SpinBadge dir={spinDirection(st)} size={34} />
-              <strong>{STYLE_LABELS[st]}</strong>
-            </div>
-            <Field w={w} h={h} pad={16}>
-              {STABILITIES.map((s) => (
-                <path
-                  key={s}
-                  d={toSvgPath(flightPath(st, s), w, h, { pad: 16 })}
-                  className="fg-path fg-path-thin"
-                  stroke={COLORS[s]}
-                />
-              ))}
-            </Field>
-            <div className="fg-small-text">
-              Overstable fades <strong>{fadeSide(st)}</strong>
-              <br />
-              Understable turns <strong>{opposite(fadeSide(st))}</strong>
-            </div>
-          </div>
-        ))}
-      </div>
-    </section>
-  );
-}
-
-export default function FlightGuide({ onClose }) {
-  useEffect(() => {
-    const onKey = (e) => e.key === 'Escape' && onClose();
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
-
-  return (
-    <div className="fg-overlay" role="dialog" aria-modal="true" aria-label="Disc flight guide">
-      <button className="fg-close" onClick={onClose} aria-label="Close">✕</button>
-      <div className="fg-content">
-        <header className="fg-header">
-          <h1>Why discs fly the way they do</h1>
-          <p>Overstable vs. understable, forehand vs. backhand, righty vs. lefty. It all comes down to spin.</p>
-        </header>
-        <FlightNumbers />
-        <StabilityCompare />
-        <Simulator />
-        <WhySpin />
-        <CheatSheet />
-      </div>
+    <div className="course-map">
+      <svg
+        viewBox={[mid - span * 0.36, -hole.z - 29, span * 0.72, span].join(' ')}
+        aria-label="Overhead view of the fairway"
+      >
+        <polyline
+          points={line}
+          stroke="#4b734c"
+          strokeWidth={2 * hole.width + 14}
+          fill="none"
+          strokeLinecap="round"
+        />
+        <polyline
+          points={line}
+          stroke="#99b462"
+          strokeWidth={2 * hole.width}
+          fill="none"
+          strokeLinecap="round"
+        />
+        {previous && <polyline points={trace(previous)} fill="none" stroke="#ffad50" strokeWidth="3" />}
+        {show && (
+          <polyline points={trace(shot)} fill="none" stroke="white" strokeWidth="2.7" strokeDasharray="4 3" />
+        )}
+        <circle cx={hole.x} cy={-hole.z} r="6" fill="#ffda52" stroke="#203d31" strokeWidth="2" />
+        <path
+          transform={'translate(' + mx + ' ' + -mz + ') rotate(' + aim + ')'}
+          d="M0 -11 L7 7 0 4 -7 7Z"
+          fill="white"
+          stroke="#14332d"
+          strokeWidth="2"
+        />
+      </svg>
+      <svg viewBox="0 0 130 52" aria-label={`Fairway profile. Basket elevation difference ${rise} metres`}>
+        <polygon points={`10,36 ${profile} 120,36`} fill="#99b462" opacity=".22" />
+        <polyline points={profile} stroke="#c1da83" strokeWidth="1.6" fill="none" />
+        <circle cx="120" cy={profileY(heights.at(-1))} r="3" fill="#ffda52" />
+        <circle
+          cx={10 + 110 * progress}
+          cy={profileY(ground(hole, center(hole, hole.z * progress), hole.z * progress))}
+          r="3"
+          fill="white"
+        />
+        <text x="65" y="47" textAnchor="middle" fill="white" fontSize="11">
+          {rise > 0 ? '↑' : rise < 0 ? '↓' : '–'} {Math.abs(rise)} m
+        </text>
+      </svg>
     </div>
   );
+}
+const fresh = () => holes.map(() => []);
+function signed(n) {
+  return n > 0 ? '+' + n : n === 0 ? 'E' : String(n);
+}
+export default function FlightGuide({ onClose }) {
+  const host = useRef(),
+    pin = useRef(),
+    engine = useRef(),
+    audio = useRef();
+  const charge = useRef(null),
+    pointer = useRef(null),
+    leanTimer = useRef(),
+    timer = useRef();
+  const [ending, setEnding] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+  const [panel, setPanel] = useState('');
+  const [showMap, setShowMap] = useState(true);
+  const [landed, setLanded] = useState(null);
+  const [best, setBest] = useState(loadBest);
+  const [unsaved, setUnsaved] = useState(false);
+  const [number, setNumber] = useState(() => Math.min(best.length, holes.length - 1));
+  const [round, setRound] = useState(fresh);
+  const [settings, setSettings] = useState(() => stance(holes[number], tee));
+  const [phase, setPhase] = useState('ready');
+  const [preview, setPreview] = useState(true);
+  const [music, setMusic] = useState(true);
+  const [sound, setSound] = useState(true);
+  const [error, setError] = useState(false);
+  const hole = holes[number],
+    history = round[number],
+    last = history.at(-1);
+  const lie = last?.end || tee;
+  const { steps, count, passed, over, limit } = useMemo(() => progress(number, history), [number, history]);
+  const done = over;
+  const step = steps[count];
+  useEffect(() => {
+    if (!passed || best[number] <= history.length) return;
+    const next = best.slice();
+    next[number] = history.length;
+    setBest(next);
+    try {
+      localStorage.setItem(saveKey, JSON.stringify(next));
+      setUnsaved(false);
+    } catch {
+      setUnsaved(true);
+    }
+  }, [passed, best, number, history.length]);
+  const ready = loaded && phase === 'ready' && !done && !error && !panel;
+  const putt = putting(hole, lie);
+  const shot = useMemo(() => simulate(hole, settings, lie), [hole, lie, settings]);
+  const completed = best.length;
+  const score = best.reduce((total, n, i) => total + n - holes[i].par, 0);
+  const { lean, power, style, disc, aim, pitch } = settings;
+  const angle = style === 'RHBH' ? lean : -lean;
+  const update = (patch) => setSettings((s) => ({ ...s, ...patch }));
+  useEffect(() => {
+    loadPhysics()
+      .then(() => setLoaded(true))
+      .catch(() => setError(true));
+  }, []);
+  function fx(event) {
+    if (!window.AudioContext) return;
+    audio.current ||= woodsAudio();
+    audio.current.resume();
+    if (event) audio.current.play(event);
+    return audio.current;
+  }
+  function toggle(which) {
+    clearPress();
+    const next = panel === which ? '' : which;
+    if (which === 'bag') fx(next ? 'open' : 'close');
+    setPanel(next);
+  }
+  function changeStyle() {
+    if (!putt) update({ style: style === 'RHBH' ? 'RHFH' : 'RHBH' });
+  }
+  useEffect(() => {
+    if (!loaded) return;
+    try {
+      engine.current = createFairway(
+        host.current,
+        pin.current,
+        hole,
+        (result) => {
+          if (number === holes.length - 1 && result.result === 'Chains!') setEnding(true);
+          setLanded(result);
+          setPhase('landing');
+          timer.current = setTimeout(
+            () => {
+              setRound((r) => r.map((a, i) => (i === number ? [...a, result] : a)));
+              setSettings((s) => stance(hole, result.end, s));
+              setPhase('ready');
+            },
+            result.result === 'Chains!' ? 750 : 1100,
+          );
+        },
+        () => setEnding(false),
+      );
+    } catch (e) {
+      console.error(e);
+      setError(true);
+    }
+    return () => {
+      engine.current?.dispose();
+      engine.current = null;
+      clearTimeout(timer.current);
+    };
+  }, [hole, number, loaded]);
+  useEffect(() => {
+    if (done && last?.result === 'Chains!') {
+      engine.current?.showBasket(last);
+    } else if (phase === 'ready' || phase === 'charge') {
+      engine.current?.configure(settings, shot, preview && !done, lie);
+      engine.current?.charging(phase === 'charge' ? power / 100 : 0);
+    }
+  }, [phase, settings, preview, shot, lie, power, done, last, loaded]);
+  function clearPress() {
+    clearTimeout(pointer.current?.timer);
+    pointer.current = null;
+  }
+  function cancel() {
+    clearPress();
+    clearInterval(leanTimer.current);
+    if (charge.current) {
+      cancelAnimationFrame(charge.current.frame);
+      charge.current = null;
+      setPhase('ready');
+      update({ power: stance(hole, lie).power });
+    }
+  }
+  function select(i, reset = false) {
+    if (i > best.length) return;
+    cancel();
+    if (reset) setRound(round.map((a, j) => (i === j ? [] : a)));
+    setSettings(stance(holes[i], reset ? tee : round[i].at(-1)?.end || tee));
+    setPanel('');
+    setNumber(i);
+  }
+  function restartHole() {
+    clearTimeout(timer.current);
+    if (phase === 'flight') {
+      // Stop the old flight before its finish callback can queue a landing.
+      const initial = stance(hole, tee);
+      engine.current.configure(initial, simulate(hole, initial), preview, tee);
+    }
+    setLanded(null);
+    setPhase('ready');
+    select(number, true);
+  }
+  function begin() {
+    if (!ready || charge.current) return;
+    fx();
+    const start = performance.now();
+    const meter = { expires: start + (putt ? 2680 : 2180) };
+    charge.current = meter;
+    setPhase('charge');
+    const tick = () => {
+      if (charge.current !== meter) return;
+      meter.power = clamp(Math.round((performance.now() - start) / (putt ? 20 : 15)), 5, 100);
+      update({ power: meter.power });
+      if (performance.now() >= meter.expires) {
+        cancel();
+        return;
+      }
+      meter.frame = requestAnimationFrame(tick);
+    };
+    tick();
+  }
+  function release() {
+    if (!charge.current) return;
+    const meter = charge.current;
+    if (performance.now() >= meter.expires) {
+      cancel();
+      return;
+    }
+    charge.current = null;
+    cancelAnimationFrame(meter.frame);
+    // Throw at the last displayed power, even on a low frame rate device.
+    const final = { ...settings, power: meter.power };
+    const path = simulate(hole, final, lie);
+    setSettings(final);
+    engine.current.configure(final, path, false, lie);
+    engine.current.launch((event) => audio.current?.play(event));
+    setPhase('flight');
+  }
+  function tilt(step) {
+    if (putt) return;
+    setSettings((s) => ({ ...s, lean: clamp(s.lean + step, -35, 35) }));
+  }
+  useEffect(() => {
+    function down(e) {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (ending) {
+        if (e.key === 'Escape' || e.code === 'Space') {
+          e.preventDefault();
+          engine.current?.skipEnding();
+        }
+        return;
+      }
+      if (!audio.current && e.key !== 'Escape') fx();
+      if (loaded && !error && e.code === 'KeyR' && !e.repeat && (!panel || panel === 'quests')) {
+        e.preventDefault();
+        restartHole();
+        return;
+      }
+      if (phase === 'ready' && !e.repeat) {
+        if (e.code === 'KeyQ') {
+          toggle('quests');
+          return;
+        }
+        if (e.code === 'KeyB' && !done && !putt) {
+          toggle('bag');
+          return;
+        }
+        if (e.code === 'KeyH') {
+          toggle('course');
+          return;
+        }
+        if (ready && e.code === 'KeyF') {
+          changeStyle();
+          return;
+        }
+        if (ready && e.code === 'KeyM') {
+          setShowMap((v) => !v);
+          return;
+        }
+      }
+      if (panel) {
+        if (e.key === 'Escape') toggle(panel);
+        return;
+      }
+      if (e.key === 'Escape') {
+        if (charge.current || pointer.current) cancel();
+        else onClose();
+        return;
+      }
+      if (e.code === 'Space') {
+        e.preventDefault();
+        if (!e.repeat && !pointer.current) begin();
+        return;
+      }
+      if (!ready && phase !== 'charge') return;
+      switch (e.code) {
+        case 'KeyA':
+          tilt(-1);
+          break;
+        case 'KeyD':
+          tilt(1);
+          break;
+        case 'KeyS':
+          update({ lean: 0 });
+          break;
+        case 'KeyC':
+          if (ready) setSettings(stance(hole, lie, settings));
+          break;
+        case 'ArrowLeft':
+          update({ aim: aim - 0.5 });
+          break;
+        case 'ArrowRight':
+          update({ aim: aim + 0.5 });
+          break;
+        case 'ArrowUp':
+          update({ pitch: Math.min(32, pitch + 0.5) });
+          break;
+        case 'ArrowDown':
+          update({ pitch: Math.max(-18, pitch - 0.5) });
+          break;
+        default:
+          return;
+      }
+      e.preventDefault();
+    }
+    function up(e) {
+      if (e.code === 'Space') release();
+    }
+    window.addEventListener('keydown', down);
+    window.addEventListener('keyup', up);
+    window.addEventListener('blur', cancel);
+    return () => {
+      window.removeEventListener('keydown', down);
+      window.removeEventListener('keyup', up);
+      window.removeEventListener('blur', cancel);
+    };
+  });
+  useEffect(
+    () => () => {
+      clearPress();
+      cancelAnimationFrame(charge.current?.frame);
+      clearInterval(leanTimer.current);
+      audio.current?.close();
+    },
+    [],
+  );
+  function press(e) {
+    if (!ready || ![0, 2].includes(e.button)) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    clearPress();
+    const press = { x: e.clientX, y: e.clientY, aim, pitch, drag: false };
+    pointer.current = press;
+    // Give an aiming drag time to start before showing the power meter.
+    if (e.pointerType === 'mouse' && e.button === 0) {
+      press.timer = setTimeout(begin, 220);
+    }
+  }
+  function move(e) {
+    const p = pointer.current;
+    if (!p) return;
+    const x = e.clientX - p.x,
+      y = e.clientY - p.y;
+    if (!p.drag && Math.hypot(x, y) < (charge.current ? 14 : 5)) return;
+    if (!p.drag) {
+      cancel();
+      pointer.current = p;
+      p.drag = true;
+    }
+    update({ aim: p.aim + x * 0.18, pitch: clamp(p.pitch - y * 0.1, -18, 32) });
+  }
+  function leanButton(dir, label) {
+    return (
+      <button
+        onPointerDown={(e) => {
+          e.currentTarget.setPointerCapture(e.pointerId);
+          clearInterval(leanTimer.current);
+          tilt(dir);
+          leanTimer.current = setInterval(() => tilt(dir), 55);
+        }}
+        onLostPointerCapture={() => clearInterval(leanTimer.current)}
+        aria-label={'Lean ' + (dir < 0 ? 'left' : 'right')}
+      >
+        {label}
+      </button>
+    );
+  }
+  const busy = phase !== 'ready';
+  const charging = phase === 'charge';
+  return (
+    <div
+      className="flight-game"
+      onPointerDownCapture={() => {
+        if (!audio.current) fx();
+      }}
+      role="dialog"
+      aria-modal="true"
+      aria-label="Alpine disc golf"
+    >
+      <div
+        className="fairway"
+        ref={host}
+        onContextMenu={(e) => e.preventDefault()}
+        onPointerDown={press}
+        onPointerMove={move}
+        onPointerUp={() => {
+          if (!pointer.current) return;
+          clearPress();
+          release();
+        }}
+        onLostPointerCapture={() => {
+          if (pointer.current) cancel();
+        }}
+        onPointerCancel={cancel}
+      />
+      <div className="basket-pin" ref={pin} style={{ display: putt ? 'none' : undefined }}>
+        {Math.round(distance(lie, hole))} m
+      </div>
+      {ending ? (
+        <button className="skip-ending" onClick={() => engine.current?.skipEnding()}>
+          Skip
+        </button>
+      ) : (
+        <>
+          <header>
+            <button
+              className="hole-label"
+              disabled={busy}
+              onClick={() => toggle('course')}
+              title="Scorecard · H"
+            >
+              <strong>{String(number + 1).padStart(2, '0')}</strong>
+              <span>
+                {hole.name}
+                <small>
+                  Par {hole.par} · {Math.round(distance(lie, hole))} m ·{' '}
+                  {done ? (passed ? 'Finished' : 'Retry') : 'Shot ' + (history.length + 1)}
+                </small>
+              </span>
+              <b>{signed(score)}</b>
+            </button>
+            <div className="tools">
+              {!done && (
+                <button title="Restart hole · R" disabled={!loaded || error} onClick={restartHole}>
+                  <kbd>R</kbd> Restart hole
+                </button>
+              )}
+              <button title="Map · M" aria-pressed={showMap} onClick={() => setShowMap(!showMap)}>
+                <Icon name="map" />
+              </button>
+              <button
+                title="Flight preview"
+                disabled={busy}
+                aria-pressed={preview}
+                onClick={() => setPreview(!preview)}
+              >
+                <Icon name="eye" />
+              </button>
+              <button
+                title={music ? 'Mute music' : 'Unmute music'}
+                aria-label="Music"
+                aria-pressed={music}
+                onClick={() => {
+                  fx()?.setMusic(!music);
+                  setMusic(!music);
+                }}
+              >
+                <Icon name={music ? 'music' : 'musicOff'} />
+              </button>
+              <button
+                title={sound ? 'Mute sound effects' : 'Unmute sound effects'}
+                aria-label="Sound effects"
+                aria-pressed={sound}
+                onClick={() => {
+                  fx()?.setEffects(!sound);
+                  setSound(!sound);
+                }}
+              >
+                <Icon name={sound ? 'sound' : 'mute'} />
+              </button>
+              <button title="Close game" onClick={onClose}>
+                <Icon name="close" />
+              </button>
+            </div>
+          </header>
+          {!panel && !busy && !done && (
+            <button className="quest-chip" title="Quest journal · Q" onClick={() => toggle('quests')}>
+              <kbd>Q</kbd> {step ? step.title : '✓ Finish in the basket'} · {history.length}/{limit} throws
+              {step && putt ? ' · Restart with R' : ''}
+            </button>
+          )}
+          {showMap && !done && (
+            <MapView hole={hole} shot={shot} previous={last} lie={lie} aim={aim} show={preview && !done} />
+          )}
+          {(!loaded || error) && (
+            <div className="notice">
+              {error ? 'Unable to load the course. Check WebGL 2 support and reload.' : 'Opening the course…'}
+            </div>
+          )}
+          {(ready || charging) && (
+            <>
+              <div className="reticle" style={{ transform: 'rotate(' + lean + 'deg)' }} />
+              <footer>
+                <div className="hands">
+                  <button
+                    className="bag-key"
+                    title={putt ? 'Automatic putter' : 'Open bag · B'}
+                    disabled={busy || putt}
+                    onClick={() => toggle('bag')}
+                  >
+                    <i style={{ background: bag[disc].color }} />
+                    <span>
+                      {bag[disc].name}
+                      <small>{numbers(bag[disc])}</small>
+                    </span>
+                    {!putt && (
+                      <>
+                        <Icon name="bag" />
+                        <kbd>B</kbd>
+                      </>
+                    )}
+                  </button>
+                  <button disabled={busy || putt} onClick={changeStyle}>
+                    {putt ? 'Putting' : style === 'RHBH' ? 'Backhand' : 'Forehand'} {!putt && <kbd>F</kbd>}
+                  </button>
+                </div>
+                <div className="guides">
+                  {!putt && (
+                    <div>
+                      {leanButton(-1, 'A')}{' '}
+                      {angle === 0 ? 'Flat' : (angle < 0 ? 'Hyzer ' : 'Anhyzer ') + Math.abs(angle) + '°'}{' '}
+                      {leanButton(1, 'D')}
+                    </div>
+                  )}
+                  <button
+                    title="Recenter · C"
+                    onClick={() => setSettings(stance(hole, lie, settings))}
+                    disabled={busy}
+                  >
+                    Aim {pitch.toFixed(1)}°
+                  </button>
+                  <button
+                    className="hold"
+                    title="Drag to aim · Hold mouse or Space · Keep holding to cancel"
+                    onPointerDown={(e) => {
+                      e.currentTarget.setPointerCapture(e.pointerId);
+                      begin();
+                    }}
+                    onPointerUp={release}
+                    onPointerCancel={cancel}
+                  >
+                    {charging ? 'Release' : putt ? 'Hold to putt' : 'Hold to throw'}
+                  </button>
+                </div>
+              </footer>
+              {charging && (
+                <div className="meter" role="meter" aria-label="Throw power" aria-valuenow={power}>
+                  <svg viewBox="0 0 100 100">
+                    <circle cx="50" cy="50" r="46" />
+                    <circle cx="50" cy="50" r="46" pathLength="100" strokeDasharray={power + ' 100'} />
+                  </svg>
+                  <strong>{power}%</strong>
+                  <small>
+                    {power === 100 ? 'Hold to cancel' : preview ? Math.round(shot.travel) + ' m' : 'Release'}
+                  </small>
+                </div>
+              )}
+            </>
+          )}
+          {phase === 'landing' && (
+            <div className="notice">
+              {step &&
+                (matches(step, landed) ? '✓ ' + step.title + ' · ' : 'Still needed · ' + step.title + ' · ')}
+              {landed.result} · {landed.travel.toFixed(1)} m
+            </div>
+          )}
+          {done && !panel && (
+            <section className={number === holes.length - 1 ? 'summary homecoming' : 'summary'}>
+              <small>
+                {history.length} {history.length === 1 ? 'throw' : 'throws'} · Par {hole.par} ·{' '}
+                {signed(history.length - hole.par)}
+              </small>
+              <h2>
+                {passed
+                  ? number === holes.length - 1
+                    ? 'Course complete'
+                    : 'Challenge complete'
+                  : step
+                    ? 'Still needed · ' + step.title
+                    : 'Throw limit reached'}
+              </h2>
+              {!passed && <p>{step ? step.tip : 'Reach the basket in ' + limit + ' throws or fewer.'}</p>}
+              {unsaved && <small>Progress is available in this tab only.</small>}
+              {passed && <button onClick={() => toggle('quests')}>Quests</button>}
+              <button className={!passed ? 'next' : ''} onClick={restartHole}>
+                <kbd>R</kbd> Restart hole
+              </button>
+              {passed && (
+                <button className="next" onClick={() => select((number + 1) % holes.length, true)}>
+                  {number === holes.length - 1 ? 'Play again' : 'Next hole'} <Icon name="arrow" />
+                </button>
+              )}
+            </section>
+          )}
+        </>
+      )}
+      {panel && (
+        <div className="veil" onClick={() => toggle(panel)}>
+          <section
+            className={panel === 'quests' ? 'inventory journal' : 'inventory'}
+            role="dialog"
+            aria-label={panel === 'bag' ? 'Disc bag' : panel === 'quests' ? 'Quest journal' : 'Scorecard'}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="panel-head">
+              <h2>{panel === 'bag' ? 'Your bag' : panel === 'quests' ? 'Quest journal' : 'Scorecard'}</h2>
+              <button title="Close panel" onClick={() => toggle(panel)}>
+                <Icon name="close" />
+              </button>
+            </div>
+            {panel === 'quests' ? (
+              <>
+                <div className="lesson">
+                  <strong>
+                    {hole.name} · Finish in {limit} throws or fewer
+                  </strong>
+                  {steps.map((item, i) => (
+                    <div key={item.title}>
+                      <h3>
+                        {i < count ? '✓ ' : steps.length > 1 ? i + 1 + '. ' : ''}
+                        {item.title}
+                      </h3>
+                      <p>{item.tip}</p>
+                    </div>
+                  ))}
+                  {number !== 0 && (
+                    <small>
+                      {steps.length > 1
+                        ? 'In order · 15 m of clear flight per shot'
+                        : 'At least 15 m of clear flight'}
+                    </small>
+                  )}
+                </div>
+                <button onClick={() => toggle('course')}>All challenges</button>
+                <button onClick={restartHole}>
+                  <kbd>R</kbd> Restart hole
+                </button>
+                <button onClick={() => toggle('quests')}>Back to game</button>
+              </>
+            ) : panel === 'bag' ? (
+              <>
+                <p>Speed &nbsp; / &nbsp; Glide &nbsp; / &nbsp; Turn &nbsp; / &nbsp; Fade</p>
+                <div className="discs">
+                  {bag.map((d, i) => (
+                    <button
+                      key={d.name}
+                      aria-pressed={disc === i}
+                      onClick={() => {
+                        fx('pick');
+                        update({ disc: i });
+                        toggle('bag');
+                      }}
+                    >
+                      <i style={{ background: d.color }}>
+                        <b>{d.name[0]}</b>
+                      </i>
+                      <small>{d.type}</small>
+                      <strong>{d.name}</strong>
+                      <span>{numbers(d)}</span>
+                    </button>
+                  ))}
+                </div>
+                <p>
+                  Higher speed needs more power. Glide keeps the disc aloft. Negative turn bends it early.
+                  Fade hooks it back as it slows.
+                </p>
+              </>
+            ) : (
+              <>
+                <p>
+                  {completed} / {holes.length} mastered · Best score {signed(score)} · Finish each challenge
+                  to unlock the next hole
+                </p>
+                <div className="holes">
+                  {holes.map((h, i) => (
+                    <button
+                      key={i}
+                      disabled={i > completed}
+                      aria-current={number === i}
+                      onClick={() => select(i)}
+                    >
+                      <b>{String(i + 1).padStart(2, '0')}</b>
+                      <span>
+                        {h.name}
+                        <small>
+                          Par {h.par} · {Math.round(h.length)} m · {signed(h.elevation.at(-1))} m
+                        </small>
+                        <small>{quests[i].map((q) => q.title).join(' → ')}</small>
+                      </span>
+                      <em>{best[i] ? '✓ ' + best[i] : i > completed ? 'Locked' : '–'}</em>
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
+          </section>
+        </div>
+      )}
+    </div>
+  );
+}
+function numbers(d) {
+  return [d.speed, d.glide, d.turn, d.fade].join(' / ');
 }
