@@ -215,12 +215,20 @@ export function stance(hole, lie, old = defaults) {
 // free air. Only the physics world resolves contact with the scenery.
 export const DT = 1 / 120;
 export const flightSteps = 12 / DT;
+export const perfectBonus = 20;
+
+// A normal charge takes 1.5 seconds. Null cancels the throw until a fresh press.
+export function chargePower(elapsedMs) {
+  if (elapsedMs >= 1500 + 120) return null;
+  return clamp(Math.floor(elapsedMs / 15), 5, 100);
+}
+
 export function launch(h, s, lie) {
   const mold = bag[s.disc],
     putt = s.style === 'PUTT';
   const yaw = (s.aim * Math.PI) / 180,
     pitch = (s.pitch * Math.PI) / 180;
-  const rate = s.power / 100;
+  const rate = !putt && s.power === 100 ? 1 + perfectBonus / 100 : s.power / 100;
   const speed = putt ? 4 + rate * 18 : 4 + rate * (20 + mold.speed * 0.62);
   const dx = Math.sin(yaw),
     dz = Math.cos(yaw);

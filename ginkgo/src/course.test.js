@@ -1,4 +1,16 @@
-import { bag, defaults, holes, simulate, stance, tee, putting, ground, center } from './course';
+import {
+  bag,
+  chargePower,
+  launch,
+  defaults,
+  holes,
+  simulate,
+  stance,
+  tee,
+  putting,
+  ground,
+  center,
+} from './course';
 
 test('all nine layouts have distinct routes and playable tee shots', () => {
   expect(holes).toHaveLength(9);
@@ -63,4 +75,24 @@ test('moderate height maximizes carry and a steep spike trades distance for heig
   expect(peak(spike)).toBeGreaterThan(peak(hyzer));
   expect(spike.travel).toBeLessThan(hyzer.travel - 20);
   expect(hyzer.travel).toBeLessThan(drive(10, 15).travel);
+});
+
+test('the perfect window lasts 120 ms and holding longer cancels', () => {
+  expect(chargePower(750)).toBe(50);
+  expect(chargePower(1499)).toBe(99);
+  expect(chargePower(1500)).toBe(100);
+  expect(chargePower(1619)).toBe(100);
+  expect(chargePower(1620)).toBeNull();
+  expect(chargePower(5000)).toBeNull();
+});
+
+test('only perfect throws gain 20% power, with no boost to putts', () => {
+  const speed = (style, power) => launch(holes[0], { ...defaults, style, power }, tee).speed;
+  for (const style of ['RHBH', 'RHFH']) {
+    const base = speed(style, 0);
+    const full = 2 * (speed(style, 50) - base);
+    expect(speed(style, 99)).toBeCloseTo(base + 0.99 * full);
+    expect(speed(style, 100)).toBeCloseTo(base + 1.2 * full);
+  }
+  expect(speed('PUTT', 100)).toBe(22);
 });

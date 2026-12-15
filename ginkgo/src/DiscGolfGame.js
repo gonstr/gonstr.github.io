@@ -1,6 +1,8 @@
 import React, { useLayoutEffect, useEffect, useMemo, useRef, useState } from 'react';
 import {
   aimPutt,
+  chargePower,
+  perfectBonus,
   bag,
   holes,
   simulate,
@@ -365,18 +367,17 @@ export default function DiscGolfGame({ onClose }) {
       }
       return;
     }
-    const start = performance.now();
-    const meter = { expires: start + 2180 };
+    const meter = { start: performance.now() };
     charge.current = meter;
     setPhase('charge');
     const tick = () => {
       if (charge.current !== meter) return;
-      meter.power = clamp(Math.round((performance.now() - start) / 15), 5, 100);
-      update({ power: meter.power });
-      if (performance.now() >= meter.expires) {
+      const power = chargePower(performance.now() - meter.start);
+      if (power === null) {
         cancel();
         return;
       }
+      update({ power });
       meter.frame = requestAnimationFrame(tick);
     };
     tick();
@@ -384,14 +385,16 @@ export default function DiscGolfGame({ onClose }) {
   function release() {
     if (!charge.current) return;
     const meter = charge.current;
-    if (performance.now() >= meter.expires) {
+    // Sample at release so a skipped frame cannot award or miss the bonus.
+    const power = chargePower(performance.now() - meter.start);
+    if (power === null) {
       cancel();
       return;
     }
     charge.current = null;
     cancelAnimationFrame(meter.frame);
-    // Throw at the last displayed power, even on a low frame rate device.
-    launch({ ...settings, power: meter.power });
+    if (power === 100) fx('perfect');
+    launch({ ...settings, power });
   }
   function launch(final) {
     const path = simulate(hole, final, lie);
@@ -595,12 +598,7 @@ export default function DiscGolfGame({ onClose }) {
       ) : (
         <>
           <header>
-            <button
-              className="hole-label"
-              disabled={busy}
-              onClick={() => toggle('course')}
-              title="Holes · H"
-            >
+            <button className="hole-label" disabled={busy} onClick={() => toggle('course')} title="Holes · H">
               <strong>{String(number + 1).padStart(2, '0')}</strong>
               <span>
                 {hole.name}
@@ -790,11 +788,21 @@ export default function DiscGolfGame({ onClose }) {
                   </svg>
                   <strong>{power}%</strong>
                   <small>
-                    {power === 100 ? 'Hold to cancel' : preview ? Math.round(shot.travel) + ' m' : 'Release'}
+                    {power === 100
+                      ? '+' + perfectBonus + '% power'
+                      : preview
+                        ? Math.round(shot.travel) + ' m'
+                        : 'Release'}
                   </small>
                 </div>
               )}
             </>
+          )}
+          {phase === 'flight' && power === 100 && style !== 'PUTT' && (
+            <div className="meter perfect-release" role="status">
+              <strong>Perfect!</strong>
+              <small>+{perfectBonus}% power</small>
+            </div>
           )}
           {phase === 'landing' && (
             <div className="notice">

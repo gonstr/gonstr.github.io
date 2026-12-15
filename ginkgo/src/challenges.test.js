@@ -129,7 +129,7 @@ test('a moderate Willow turnover opens the left bend for a pushing backhand hyze
 test('even a long Willow drive leaves a corner to round on Serpentine Pass', () => {
   const h = holes[4];
   const shots = playRoute(h, [
-    [2, 0, -7, 16, 100],
+    [2, 0, -7, 16, 99],
     [5, -27, 3, 14, 95],
     [3, 0, -43, 8, 51],
   ]);
@@ -148,9 +148,18 @@ test('even a long Willow drive leaves a corner to round on Serpentine Pass', () 
 });
 test('Willow into Aurora can earn a birdie putt on Serpentine Pass', () => {
   const shots = playRoute(holes[4], [
-    [2, 0, -7, 16, 100],
-    [8, -10, -7, 16, 100],
+    [2, 0, -7, 16, 99],
+    [8, -10, -7, 16, 99],
   ]);
+  expect(shots[2]?.settings.style).toBe('PUTT');
+  expect(progress(4, shots).passed).toBe(true);
+});
+test('a perfect Willow turnover leaves space for a pushing hyzer', () => {
+  const shots = playRoute(holes[4], [
+    [2, 0, -10, 16, 100],
+    [8, -10, -16, 16, 96],
+  ]);
+  expect(distance(shots[0].end, holes[4])).toBeGreaterThan(110);
   expect(shots[2]?.settings.style).toBe('PUTT');
   expect(progress(4, shots).passed).toBe(true);
 });

@@ -107,6 +107,11 @@ export function woodsAudio() {
     },
     play(event) {
       switch (event) {
+        case 'perfect':
+          burst(880, 880, 0.34, 0.052, 0, true);
+          burst(1109, 1109, 0.42, 0.045, 0.06, true);
+          burst(1319, 1319, 0.72, 0.038, 0.12, true);
+          break;
         case 'challenge':
           burst(660, 660, 0.52, 0.048, 0, true);
           burst(988, 988, 0.86, 0.038, 0.105, true);
