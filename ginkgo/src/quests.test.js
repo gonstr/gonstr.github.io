@@ -101,3 +101,16 @@ test('only consecutive valid scores unlock holes', () => {
   expect(loadBest()).toEqual([]);
   delete global.localStorage;
 });
+
+test.each([
+  [3, 'Flint'],
+  [4, 'Willow'],
+  [5, 'Willow'],
+  [6, 'Flint'],
+  [7, 'Aurora'],
+  [8, 'Kite'],
+])('hole %i names the required disc in both the title and tip', (hole, name) => {
+  const step = quests[hole - 1][0];
+  expect(step.title).toContain(name);
+  expect(step.tip).toContain(name);
+});

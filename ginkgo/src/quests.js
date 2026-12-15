@@ -4,68 +4,75 @@ import { bag, holes } from './course';
 const shapes = {
   flat: [
     'Throw a flat midrange shot',
-    'Release within 3° of flat and carry at least 25 m.',
+    'Release a midrange within 3° of flat and carry at least 25 m.',
     (f) => Math.abs(f.angle) <= 3 && f.run >= 25,
   ],
   bh: [
     'Backhand hyzer',
-    'Try Lynx. Lower the outer edge at least 10° with A to curve left.',
+    'Throw backhand with at least 10° of hyzer (A) to curve left.',
     (f) => !f.fore && f.angle <= -10 && f.min <= -10 && f.left,
   ],
   fh: [
     'Forehand hyzer',
-    'Press F, then lower the outer edge at least 10° with D to curve right.',
+    'Throw forehand with at least 10° of hyzer (D) to curve right.',
     (f) => f.fore && f.angle <= -10 && f.min <= -10 && f.left,
   ],
   flip: [
     'Hyzer flip',
-    'Start an understable disc like Willow on at least 8° of hyzer and let it rise to flat.',
-    (f) => f.disc.turn <= -2 && f.angle <= -8 && f.max >= -2,
+    'Start with at least 8° of hyzer and let the disc rise to flat.',
+    (f) => f.angle <= -8 && f.max >= -2,
   ],
   turn: [
     'Backhand turnover',
-    'Use turn −2 or lower. Start within 5° of flat and bank at least 8° right.',
+    'Throw backhand within 5° of flat and let the disc bank at least 8° right.',
     (f) => !f.fore && turnover(f),
   ],
   spike: [
     'Backhand spike hyzer',
-    'Aim at least 18° up with 20° or more hyzer for a steep dive left.',
+    'Throw backhand at least 18° up with 20° or more hyzer for a steep dive left.',
     (f) => !f.fore && f.angle <= -20 && f.pitch >= 18 && f.peak >= 3 && f.drop >= 1.5 && f.left,
   ],
   reverse: [
     'Forehand turnover',
-    'Use turn −2 or lower. Start within 5° of flat and bank at least 8° left.',
+    'Throw forehand within 5° of flat and let the disc bank at least 8° left.',
     (f) => f.fore && turnover(f),
   ],
   force: [
     'Backhand forced anhyzer',
-    'Raise the outer edge of an overstable disc like Kite at least 18° to force it right.',
-    (f) => !f.fore && f.angle >= 18 && f.disc.turn === 0 && f.disc.fade >= 3 && f.right,
+    'Throw backhand with the outer edge raised at least 18° to force the disc right.',
+    (f) => !f.fore && f.angle >= 18 && f.right,
   ],
 };
 function turnover(f) {
-  return f.disc.turn <= -2 && Math.abs(f.angle) <= 5 && f.max >= 8 && f.right;
+  return Math.abs(f.angle) <= 5 && f.max >= 8 && f.right;
 }
-function challenge(key, type, mold) {
+const understable = (disc) => disc.turn <= -2;
+const overstable = (disc) => disc.turn === 0 && disc.fade >= 3;
+
+function challenge(key, type, stability) {
   const [shape, tip, qualifies] = shapes[key];
-  const label = type === 'Fairway' || type === 'Distance' ? type + ' driver' : type;
+  // Use the same eligible discs for the instructions and the flight check.
+  const eligible = bag.filter((d) => (!type || d.type === type) && (!stability || stability(d)));
+  const mold = eligible.length === 1 ? eligible[0].name : null;
+  const label = mold || (type === 'Fairway' ? 'a fairway driver' : null);
+  const instruction = label ? 'Use ' + label + '. ' : '';
+  const rating = stability === understable && !mold ? 'Use turn −2 or lower. ' : '';
   return {
-    title: label && key !== 'flat' ? shape + ' · ' + (mold || label) : shape,
-    tip: type === 'Approach' && !mold ? 'Use Flint. ' + tip : tip,
-    test: (f) => (!type || f.disc.type === type) && (!mold || f.disc.name === mold) && qualifies(f),
+    title: label ? shape + ' with ' + label : shape + (rating ? ' (turn −2 or lower)' : ''),
+    tip: instruction + rating + tip,
+    test: (f) => eligible.includes(f.disc) && qualifies(f),
   };
 }
 export const quests = [
   [challenge('flat', 'Midrange')],
   [challenge('bh', 'Fairway')],
-  [challenge('fh', 'Approach', 'Flint')],
-  [challenge('flip', 'Midrange')],
-  [challenge('turn', 'Midrange'), challenge('fh', 'Fairway')],
+  [challenge('fh', 'Approach')],
+  [challenge('flip', 'Midrange', understable)],
+  [challenge('turn', 'Midrange', understable), challenge('fh', 'Fairway')],
   [challenge('spike', 'Approach')],
-  [challenge('reverse', 'Distance')],
-  [challenge('force', 'Fairway')],
-  // Choose your own discs for the final combination.
-  [challenge('spike'), challenge('reverse')],
+  [challenge('reverse', 'Distance', understable)],
+  [challenge('force', 'Fairway', overstable)],
+  [challenge('spike'), challenge('reverse', null, understable)],
 ];
 
 export function flightFacts({ settings: s, points, airCount = points.length }) {
