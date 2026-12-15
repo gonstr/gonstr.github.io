@@ -1,6 +1,7 @@
 import { Group, Vector3, PerspectiveCamera } from 'three';
 import { createGolfer } from './golfer';
 import { homeward } from './homeward';
+import { holes, ground } from './course';
 
 function group(parent, x = 0, y = 0, z = 0) {
   const node = new Group();
@@ -26,7 +27,8 @@ test.each([
   [-6, -5],
 ])('the walk from (%i,%i) ends on the seat facing the camera', (x, z) => {
   const scene = new Group();
-  const basket = group(scene, 26, 9, -271);
+  const h = holes.at(-1);
+  const basket = group(scene, h.x, ground(h, h.x, h.z), -h.z);
   const pose = createGolfer(scene, group);
   const visitors = createVisitors(basket);
   pose.root.position.copy(basket.position).add(new Vector3(x, 0, z));

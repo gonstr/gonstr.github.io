@@ -34,27 +34,35 @@ function contour(samples, progress) {
   );
 }
 export function center(h, z) {
-  return contour(h.line, z / h.z);
+  return contour(h.line, z / h.layoutZ);
 }
 export function width(h, z) {
-  return h.width + 2 * Math.cos(z * 0.081 + h.id) + 3 * Math.cos(z * 0.035);
+  // Widen the Willow landing area and the landing zones before Homeward's green.
+  let extra = 0;
+  if (h.id === 4) extra = 6 * clamp(1 - Math.abs(z - 108) / 48, 0, 1);
+  if (h.id === 8) extra = 16 * clamp((h.z - z - 15) / 60, 0, 1);
+  return h.width + extra + 2 * Math.cos(z * 0.081 + h.id) + 3 * Math.cos(z * 0.035);
 }
 export function ground(h, x, z) {
   const edge = Math.max(0, Math.abs(x - center(h, z)) - width(h, z) + 2);
   // Keep a level tee and a landing shelf around the basket. The elevation
   // samples describe the fairway itself, independent of its left/right bends.
   const height = contour(h.elevation, (z - 4) / (h.z - 14));
+  // A wooded rise guards the inside of the second shot on Serpentine Pass.
+  const ridge = h.id === 4 ? 12 * Math.max(0, 1 - (x / 26) ** 2 - ((z - 174) / 39) ** 2) ** 2 : 0;
   const ripple = 0.45 * Math.sin(x * 0.096 + z * 0.054) + 0.32 * Math.sin(z * 0.095 + h.id);
   const bank =
     Math.min(edge * 0.185, 14) * (0.66 + 0.54 * Math.sin(z * 0.078 + x * 0.07) + 0.48 * Math.cos(x * 0.14));
   return (
     height +
+    ridge +
     (bank + ripple) *
       clamp((Math.hypot(x, z) - 4) / 12, 0, 1) *
       clamp((Math.hypot(x - h.x, z - h.z) - 6) / 10, 0, 1)
   );
 }
-function course(id, name, par, z, line, elevation, size = 12) {
+// The basket can move along the fairway without shifting bends or trees.
+function course(id, name, par, z, line, elevation, size = 12, layoutZ = z) {
   const h = {
     id,
     width: size,
@@ -64,7 +72,8 @@ function course(id, name, par, z, line, elevation, size = 12) {
     z,
     line,
     elevation,
-    x: line.at(-1),
+    layoutZ,
+    x: contour(line, z / layoutZ),
     trees: [],
     branches: [],
     length: 0,
@@ -98,7 +107,7 @@ function course(id, name, par, z, line, elevation, size = 12) {
   oak(Math.min(0, center(h, left)) - spread, left, 9 + (id % 3));
   oak(Math.max(0, center(h, right)) + spread + 1, right, 8 + (id % 4));
   for (let i = 0; i < 420; i++) {
-    const z = rand() * (h.z + 108) - 39;
+    const z = rand() * (h.layoutZ + 108) - 39;
     const sign = rand() < 0.5 ? -1 : 1;
     const offset = width(h, z) + rand() ** 1.45 * 85;
     const x = center(h, z) + sign * offset;
@@ -106,19 +115,43 @@ function course(id, name, par, z, line, elevation, size = 12) {
     if (h.trees.some((t) => Math.hypot(x - t.x, z - t.z) < 5.6)) continue;
     oak(x, z, 5.8 + rand() * 6.2);
   }
+  // Leave a lane to the right of this grove for Homeward's opening spike hyzer.
+  if (id === 8) {
+    oak(-10, 30, 10);
+    oak(-5, 38, 14);
+    oak(-15, 44, 12);
+    oak(-7, 52, 11);
+  }
   return h;
 }
 export const holes = [
   // Horizontal offsets and heights in metres, sampled evenly along each hole.
   course(0, 'Juniper Run', 3, 82, [0, 0], [0, -1, -4, -5], 11),
-  course(1, 'Birch Ridge', 4, 164, [0, 1, -9, -41, -54], [0, 3, 10, 10, 15], 13),
+  course(1, 'Birch Ridge', 4, 290, [0, 3, 1, -14, -41, -56, -60], [0, 2, 4, 5, 9, 14, 19], 17),
   course(2, 'The Overlook', 3, 109, [0, 3, 16, 35, 40], [0, -7, -17, -22], 17),
   course(3, 'Twin Pines', 4, 184, [0, 0], [0, -6, -11, -5, 3], 10),
-  course(4, 'Serpentine Pass', 5, 257, [0, 6, 38, 42, 8, -19, -13], [0, 6, 8, 1, -8, -6, -3], 14),
-  course(5, 'Granite Steps', 3, 63, [0, -2, -15, -19], [0, 3, 7, 9], 10),
+  course(
+    4,
+    'Serpentine Pass',
+    4,
+    260,
+    [0, 2, 9, 19, 28, 36, 36, 22, -6, -35],
+    [0, 0, -1, -1, -1, -1, -2, -3, -4, -3],
+    14,
+    270,
+  ),
+  course(5, 'Granite Steps', 3, 87, [0, 0, -5, -16, -32], [0, 3, 7, 9], 13),
   course(6, 'Sunset Descent', 4, 193, [0, -2, -37, -56, -41], [0, -12, -18, -19, -27], 16),
-  course(7, 'Hidden Shelf', 3, 79, [0, 9, 26, 25], [0, 4, 3, -3, -5], 11),
-  course(8, 'Homeward', 5, 271, [0, -9, -42, -36, 0, 27, 26], [0, -6, -14, -12, -2, 6, 9], 13),
+  course(7, 'Hidden Shelf', 3, 104, [0, 4, 15, 32, 40], [0, 4, 3, -3, -5], 14),
+  course(
+    8,
+    'Homeward',
+    5,
+    414,
+    [0, 9, 5, -17, -44, -49, -36, -29, -25, -8, 15, 25, 26],
+    [0, 0, 1, 0, -2, -2, -1, 2, 4, 3, 2, 5, 9],
+    13,
+  ),
 ];
 function drivePitch(h, lie) {
   // Aim for the next landing area, accounting for intervening crests.
@@ -145,6 +178,13 @@ export function lineUp(h, lie) {
 }
 export function putting(h, lie) {
   return distance(h, lie) <= 18;
+}
+// Each meter runs from -1 to 1. Angular errors grow into wider misses at range.
+export function aimPutt(h, lie, horizontal, vertical) {
+  const shot = stance(h, lie);
+  shot.aim += horizontal * 3.6;
+  shot.pitch += vertical * 3.8;
+  return shot;
 }
 export function powerTarget(h, lie) {
   return putting(h, lie)
@@ -174,6 +214,7 @@ export function stance(hole, lie, old = defaults) {
 // The guide integrates the same aerodynamic acceleration as the live disc in
 // free air. Only the physics world resolves contact with the scenery.
 export const DT = 1 / 120;
+export const flightSteps = 12 / DT;
 export function launch(h, s, lie) {
   const mold = bag[s.disc],
     putt = s.style === 'PUTT';
@@ -189,6 +230,8 @@ export function launch(h, s, lie) {
     dx,
     dz,
     speed,
+    // Steep releases expose more of the underside to drag during the climb.
+    climbDrag: 0.009 * (Math.max(0, s.pitch - 10) / 22) ** 2,
     spin: s.style === 'RHFH' ? -1 : 1,
     lean: putt ? 0 : s.lean,
     start: { x: lie.x, y: stanceHeight(h, lie) + 1.36, z: lie.z },
@@ -212,26 +255,29 @@ export function air(f, v, t) {
     -69,
     69,
   );
-  const side = 9.4 * Math.sin((bank * Math.PI) / 180);
-  const drag = 0.0065 * horizontal;
+  // Bank redirects lift perpendicular to the current path. A force fixed to
+  // the launch heading would keep accelerating the disc as it turns.
+  const tilt = (bank * Math.PI) / 180;
+  const turnRate = (9.4 * Math.sin(tilt) * Math.min(1, horizontal / 19)) / Math.max(19, horizontal);
+  const drag = (0.0065 + f.climbDrag * clamp(v.y / 3, 0, 1)) * horizontal;
   const lift = clamp(
     8.7 +
       (glide - 4) * 0.24 +
       (horizontal - 19) * 0.107 -
       t * 0.19 -
       0.55 * (1 - fast) -
-      Math.abs(bank) * 0.012,
+      4 * (1 - Math.cos(tilt)),
     0,
     9.71,
   );
-  return { x: side * f.dz - v.x * drag, y: lift - v.y * 0.19, z: -side * f.dx - v.z * drag, bank };
+  return { x: turnRate * v.z - v.x * drag, y: lift - v.y * 0.19, z: -turnRate * v.x - v.z * drag, bank };
 }
 export function simulate(h, s, lie = tee) {
   const f = launch(h, s, lie),
     v = { ...f.velocity },
     p = { ...f.start };
   const points = [];
-  for (let i = 0; i < 1200; i++) {
+  for (let i = 0; i <= flightSteps; i++) {
     const a = air(f, v, i * DT);
     const end =
       p.y <= ground(h, p.x, p.z) + 0.02 ||

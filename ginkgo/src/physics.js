@@ -1,6 +1,6 @@
 import R from '@dimforge/rapier3d-compat';
-import { Vector3, Quaternion } from 'three';
-import { air, launch, DT, center, width, distance, ground } from './course';
+import { Vector3, Quaternion, MathUtils } from 'three';
+import { air, launch, DT, flightSteps, center, width, distance, ground } from './course';
 
 let ready;
 export const loadPhysics = () => (ready ||= R.init());
@@ -17,7 +17,7 @@ const up = new Vector3(0, 1, 0);
 const mass = 0.175;
 
 // Physics uses positive Z down the fairway. The renderer mirrors Z.
-export function createPhysics(h) {
+export function createPhysics(h, random = Math.random) {
   const world = new R.World({ x: 0, y: -9.81, z: 0 });
   const stepTime = DT;
   world.timestep = stepTime;
@@ -167,6 +167,40 @@ export function createPhysics(h) {
       // Only the uninterrupted flight counts toward shot-shape challenges.
       shot.airCount ??= shot.points.length;
       if (type === 'chains') {
+        if (shot.chainOutAt !== undefined) return;
+        if (flight.putt) {
+          // The sensor trips at the front of the chains. Measure the incoming
+          // line's sideways miss, not the distance from that first contact to the pole.
+          const p = disc.translation();
+          const speed = Math.hypot(v.x, v.z);
+          const dx = speed ? v.x / speed : flight.dx;
+          const dz = speed ? v.z / speed : flight.dz;
+          const offset = (p.x - h.x) * dz - (p.z - h.z) * dx;
+          const edge = MathUtils.smoothstep(Math.abs(offset), 0.16, 0.47);
+          // On tap-ins the disc can enter the sensor high, before its arc descends.
+          const height =
+            MathUtils.smoothstep(distance(lie, h), 2.5, 4) *
+            MathUtils.smoothstep(Math.abs(p.y - y - 1.13), 0.31, 0.48);
+          // The center always holds. Outer links can catch or shed the rim.
+          const risk = 1 - (1 - edge) * (1 - height);
+          if (risk > 0 && random() < risk) {
+            const side = Math.sign(offset) * (1.1 + 0.23 * speed);
+            const rebound = -0.17 * speed;
+            disc.setLinvel(
+              {
+                x: dz * side + dx * rebound,
+                z: -dx * side + dz * rebound,
+                y: Math.min(0.65, v.y * 0.2 + 0.45),
+              },
+              true,
+            );
+            disc.setAngvel({ x: 4 * dz, y: 8, z: -4 * dx }, true);
+            hit = true;
+            shot.chainOutAt = step * stepTime;
+            sound('chain-out');
+            return;
+          }
+        }
         shot.result = 'Chains!';
         return;
       }
@@ -191,7 +225,8 @@ export function createPhysics(h) {
       shot.travel = distance(lie, p);
       return;
     }
-    if (rest > 25 || step > 1440 || disc.isSleeping()) {
+    if (rest > 25 || step > flightSteps || disc.isSleeping()) {
+      if (shot.chainOutAt !== undefined) shot.result = 'Chain out';
       shot.result ||= shot.contact
         ? shot.contact + ' hit'
         : Math.abs(p.x - center(h, p.z)) > width(h, p.z)

@@ -107,6 +107,10 @@ export function woodsAudio() {
     },
     play(event) {
       switch (event) {
+        case 'challenge':
+          burst(660, 660, 0.52, 0.048, 0, true);
+          burst(988, 988, 0.86, 0.038, 0.105, true);
+          break;
         case 'open':
           burst(520, 3900, 0.46, 0.14);
           burst(1500, 640, 0.28, 0.08, 0.12);
@@ -135,8 +139,9 @@ export function woodsAudio() {
           burst(1200, 180, 0.22, 0.24);
           burst(event === 'branch' ? 450 : 225, 108, 0.17, 0.088, 0, true);
           break;
+        case 'chain-out':
         case 'Chains!':
-          for (let i = 0; i < 16; i++) {
+          for (let i = 0; i < (event === 'chain-out' ? 6 : 16); i++) {
             const f = 950 + Math.random() * 3400;
             burst(f, f * 0.986, 0.34, 0.023, i * 0.016, true);
           }

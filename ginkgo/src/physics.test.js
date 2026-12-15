@@ -1,7 +1,7 @@
 /** @jest-environment node */
 import { PlaneGeometry } from 'three';
 import { createPhysics, loadPhysics } from './physics';
-import { defaults, holes, stance, tee, ground } from './course';
+import { aimPutt, defaults, distance, holes, stance, tee, ground } from './course';
 
 beforeAll(async () => {
   await loadPhysics();
@@ -75,4 +75,56 @@ test.each(holes)('$name has a playable opening through the trees on its actual s
   terrain.dispose();
   expect(shot.travel).toBeGreaterThan(40);
   expect(shot.end.y).toBeGreaterThan(ground(h, shot.end.x, shot.end.z) - 0.25);
+});
+
+test('centered meter putts hold from tap-in to circle edge even with the worst roll', () => {
+  const physics = createPhysics(empty, () => 0);
+  try {
+    for (const meters of [0.8, 1, 2, 2.5, 3, 5, 10, 14, 18]) {
+      const lie = { x: empty.x, z: empty.z - meters };
+      physics.start(aimPutt(empty, lie, 0, 0), lie);
+      expect([meters, physics.advance(13, () => {}).result]).toEqual([meters, 'Chains!']);
+    }
+  } finally {
+    physics.dispose();
+  }
+});
+
+test.each([-1, 1])('outer chain contact on side %i can stick or deflect onto the green', (side) => {
+  const lie = { x: empty.x, z: empty.z - 10 };
+  const putt = aimPutt(empty, lie, side * 0.5, 0);
+  const terrain = new PlaneGeometry(16, 24, 16, 24);
+  terrain.rotateX(-Math.PI / 2);
+  terrain.translate(0, ground(empty, empty.x, empty.z), -empty.z);
+  let roll = 0.99;
+  const physics = createPhysics(empty, () => roll);
+  try {
+    physics.terrain(terrain);
+    physics.start(putt, lie);
+    expect(physics.advance(13, () => {}).result).toBe('Chains!');
+    roll = 0;
+    physics.start(putt, lie);
+    const sounds = [];
+    const miss = physics.advance(13, (event) => sounds.push(event));
+    expect(miss.result).toBe('Chain out');
+    expect(sounds.filter((s) => s === 'chain-out')).toHaveLength(1);
+    expect(miss.end.x * side).toBeGreaterThan(0.47);
+    expect(distance(miss.end, empty)).toBeLessThan(5);
+    physics.start(aimPutt(empty, miss.end, 0, 0), miss.end);
+    expect(physics.advance(13, () => {}).result).toBe('Chains!');
+  } finally {
+    physics.dispose();
+    terrain.dispose();
+  }
+});
+test('large errors on either putting axis miss the chains', () => {
+  const lie = { x: empty.x, z: empty.z - 15 };
+  for (const [x, y] of [
+    [1, 0],
+    [-1, 0],
+    [0, 1],
+    [0, -1],
+  ]) {
+    expect(play(empty, aimPutt(empty, lie, x, y), lie).shot.result).not.toBe('Chains!');
+  }
 });

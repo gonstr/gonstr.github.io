@@ -309,157 +309,77 @@ body {
   pointer-events: none;
 }
 
-/* Hidden disc — floats like a spore, opens the flight guide.
-   Drift and fade run on separate elements so hover can reveal a crisp copy. */
-.disc-spore {
+/* The drifting button stays easy to catch while the visible seed is spore-sized. */
+.secret-spore {
+  --cycle: 23s;
+  --hue: #83eaff;
+  --offset: -5s;
   position: absolute;
-  z-index: 10;
-  padding: 12px;
-  border: 0;
-  background: none;
-  cursor: pointer;
-  animation: disc-float 22s linear infinite;
-  will-change: transform;
-}
-
-.disc-spore-faint {
-  display: block;
-  --max-opacity: 0.32;
-  animation: disc-fade 22s linear infinite;
-  transition: visibility 0s 0.3s;
-}
-
-.disc-spore-faint svg {
-  display: block;
-  filter: blur(1.2px) drop-shadow(0 0 6px rgba(255, 245, 220, 0.5));
-}
-
-.disc-spore-reveal {
-  position: absolute;
-  inset: 12px;
-  opacity: 0;
-  transform: scale(1);
-  transition: opacity 0.35s, transform 0.35s;
-}
-
-.disc-spore-reveal svg {
-  display: block;
-  filter: drop-shadow(0 0 6px rgba(255, 240, 200, 0.9));
-}
-
-.disc-spore-faint svg,
-.disc-spore-reveal svg {
-  animation: disc-wobble 6s ease-in-out infinite;
-}
-
-.disc-spore:hover,
-.disc-spore:hover .disc-spore-faint {
-  animation-play-state: paused;
-}
-
-.disc-spore:hover .disc-spore-faint,
-.disc-spore:focus-visible .disc-spore-faint {
-  visibility: hidden;
-  transition: visibility 0s;
-}
-
-.disc-spore:hover .disc-spore-reveal,
-.disc-spore:focus-visible .disc-spore-reveal {
-  opacity: 1;
-  transform: scale(2.3);
-}
-
-.disc-spore:focus-visible { outline: none; }
-
-@keyframes disc-float {
-  0% { transform: translate(0, 0); }
-  100% { transform: translate(var(--drift-x), var(--drift-y)); }
-}
-
-@keyframes disc-fade {
-  0% { opacity: 0; }
-  10% { opacity: var(--max-opacity); }
-  90% { opacity: var(--max-opacity); }
-  100% { opacity: 0; }
-}
-
-@keyframes disc-wobble {
-  0%, 100% { rotate: -8deg; }
-  50% { rotate: 10deg; }
-}
-
-/* Follow the same cover crop and camera drift as the 1600 × 1063 photograph. */
-.cat-layer {
-  mask-image: var(--cat-mask), linear-gradient(#0005, #0005);
-  position: absolute;
-  inset: -5%;
-  pointer-events: none;
-  mask-size: cover;
-  mask-position: center;
-  mask-repeat: no-repeat;
-  animation: ken-burns 50s ease-in-out infinite alternate;
-  --photo-width: max(110vw, 165.57vh);
-}
-
-.hidden-cat {
-  position: absolute;
-  left: calc(50% + var(--photo-width) * (var(--x) - 360) / 720);
-  top: calc(50% + var(--photo-width) * (var(--y) - 239) / 720);
-  transform: translate(-50%, -50%) rotate(var(--tilt));
-  transition: opacity .85s ease;
-  width: clamp(52px, 5.5vw, 88px);
-  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin: -22px;
   border: 0;
   padding: 0;
-  background: transparent;
+  background: none;
   cursor: pointer;
-  pointer-events: auto;
+  animation: secret-drift var(--cycle) linear var(--offset) infinite;
 }
-
-.hidden-cat[data-hiding="true"] {
+.game-spore {
+  --cycle: 19s;
+  --offset: -12s;
+  --hue: #ff916a;
+}
+.secret-seed {
+  position: absolute;
+  width: var(--size);
+  height: var(--size);
+  background: var(--hue);
+  border-radius: 50%;
+  filter: blur(2.5px);
+  animation: seed-fade var(--cycle) linear var(--offset) infinite;
+}
+.secret-seed .spore-glow {
+  background: radial-gradient(circle, var(--hue), transparent 70%);
+  animation-duration: 5s;
+}
+.game-spore .spore-glow { animation: firefly 4.2s ease-in-out infinite; }
+.secret-spore svg {
+  width: 40px;
+  color: #fff6df;
   opacity: 0;
-  pointer-events: none;
+  transform: scale(.3);
+  transition: opacity .3s, transform .35s ease-out;
+  filter: drop-shadow(0 1px 2px #11261e) drop-shadow(0 0 5px var(--hue));
 }
-
-.hidden-cat svg {
-  opacity: .52;
-  filter: blur(clamp(1.6px, .18vw, 2.8px));
-  transform: scale(.7);
-  display: block;
-  width: 100%;
-  transition: transform .48s ease-out, opacity .38s ease, filter .32s ease;
+.secret-spore:is(:hover, :focus-visible),
+.secret-spore:is(:hover, :focus-visible) .secret-seed { animation-play-state: paused; }
+.secret-spore:is(:hover, :focus-visible) .secret-seed { visibility: hidden; }
+.secret-spore:is(:hover, :focus-visible) svg { opacity: 1; transform: scale(1); }
+.secret-spore:is(:hover, :focus-visible) .basket-disc { animation: sink-disc 2.3s ease-in-out infinite; }
+.secret-spore:focus-visible { outline: 1px solid var(--hue); border-radius: 50%; }
+@keyframes secret-drift {
+  to { transform: translate(var(--drift-x), var(--drift-y)); }
 }
-
-.cat-eyes {
-  transform-origin: 50px 42px;
-  animation: cat-blink 8s infinite;
+@keyframes seed-fade {
+  0%, 100% { opacity: 0; }
+  8%, 92% { opacity: .68; }
 }
-@keyframes cat-blink {
-  0%, 24%, 27%, 31%, 34%, 78%, 82%, 100% { transform: scaleY(1); }
-  25.5%, 32.5%, 80% { transform: scaleY(.04); }
+@keyframes firefly {
+  0%, 48%, 68%, 100% { opacity: .22; transform: scale(.65); }
+  56%, 76% { opacity: .95; transform: scale(1.08); }
 }
-.hidden-cat:is(:hover, :focus-visible) svg {
-  transform: scale(1);
-  opacity: 1;
-  filter: drop-shadow(0 0 6px rgba(255, 240, 200, .9));
-}
-.hidden-cat:is(:hover, :focus-visible) .cat-eyes { animation: none; }
-.hidden-cat:focus-visible { outline: 2px solid #ffda60; border-radius: 50%; }
-
-/* Alternate leaf edges for narrower crops. */
-@media (max-aspect-ratio: 11/10) {
-  .hidden-cat[data-perch="0"] {
-    left: calc(50% + var(--photo-width) * .042);
-    top: calc(50% + var(--photo-width) * .176);
-    transform: translate(-50%, -50%) rotate(16deg);
-  }
-  .hidden-cat[data-perch="1"] {
-    left: calc(50% - var(--photo-width) * .014);
-    top: calc(50% - var(--photo-width) * .133);
-    transform: translate(-50%, -50%) rotate(-10deg);
-  }
+@keyframes sink-disc {
+  0%, 10% { opacity: 0; transform: translate(-26px, -5px); }
+  23% { opacity: 1; }
+  40% { transform: translate(-12px, -10px); }
+  54% { transform: translate(1px, -7px); }
+  66%, 85% { opacity: 1; transform: translate(0, 0); }
+  100% { opacity: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .cat-eyes { animation: none; }
-  .hidden-cat, .hidden-cat svg { transition: none; }
+  .secret-spore, .secret-spore .secret-seed, .secret-spore .spore-glow,
+  .secret-spore:is(:hover, :focus-visible) .basket-disc { animation: none; }
+  .secret-spore svg { transition: none; }
 }

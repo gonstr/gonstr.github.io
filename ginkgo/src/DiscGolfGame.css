@@ -464,14 +464,113 @@
     display: none;
   }
 }
-.flight-game .quest-chip {
+.flight-game .challenge-list {
   position: absolute;
-  top: 12%;
+  top: calc(3% + 74px);
   left: 3%;
   z-index: 2;
+  display: grid;
+  gap: 5px;
   background: var(--mist);
+  backdrop-filter: blur(12px);
+  border: 1px solid #ffffff20;
   font-size: 13px;
-  border-radius: 18px;
+  border-radius: 16px;
+  text-align: left;
+  min-width: 224px;
+  max-width: 38vw;
+}
+.flight-game .challenge-list:hover:enabled,
+.flight-game .challenge-list:focus-visible {
+  background: #122720df;
+}
+.challenge-list:disabled {
+  pointer-events: none;
+}
+.challenge-heading,
+.challenge-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 6px;
+}
+.challenge-heading {
+  padding-top: 0;
+  color: var(--sage);
+}
+.challenge-heading small {
+  margin-left: auto;
+}
+.challenge-row {
+  border-radius: 10px;
+  opacity: 0.72;
+}
+.challenge-mark {
+  display: grid;
+  place-items: center;
+  flex: 0 0 18px;
+  height: 18px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px #ffffff66;
+  font-size: 11px;
+}
+.challenge-row[aria-current] {
+  opacity: 1;
+  background: #ffffff18;
+}
+.challenge-row[aria-current] .challenge-mark {
+  background: var(--sage);
+  color: #183526;
+}
+.challenge-row.complete {
+  opacity: 1;
+  color: #baffba;
+}
+.complete .challenge-mark {
+  background: #aff59d;
+  color: #163821;
+}
+.challenge-mark svg {
+  width: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .challenge-row.earned {
+    animation: challenge-light 1s ease-out;
+  }
+  .earned .challenge-mark {
+    animation: challenge-pop 450ms ease-out;
+  }
+  .earned path {
+    stroke-dasharray: 1;
+    animation: challenge-check 320ms 100ms ease-out backwards;
+  }
+}
+@keyframes challenge-light {
+  20% {
+    background: #9cff853d;
+    box-shadow: 0 0 14px #b3ff9850;
+  }
+}
+@keyframes challenge-pop {
+  0% {
+    transform: scale(0.6);
+  }
+  50% {
+    transform: scale(1.3);
+  }
+}
+@keyframes challenge-check {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
 }
 .flight-game .lesson {
   background: #ffffff0c;
@@ -496,8 +595,12 @@
   bottom: 2%;
   padding: 13px 20px;
 }
-.homecoming h2 {
+.flight-game .homecoming h2 {
   margin: 3px 0;
+}
+.homecoming p {
+  margin: 4px 0 10px;
+  line-height: 1.45;
 }
 .inventory.journal {
   width: min(520px, 94vw);
@@ -519,5 +622,60 @@
   background: var(--mist);
   padding: 7px 16px;
   border-radius: 24px;
-  opacity: .65;
+  opacity: 0.65;
+}
+
+/* Keep both timing passes below the chains and clear of the player's hands. */
+.putt-meter {
+  position: absolute;
+  left: 50%;
+  bottom: max(23%, 160px);
+  width: clamp(150px, 23vh, 210px);
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+.putt-track {
+  position: absolute;
+  width: 100%;
+  height: 12px;
+  top: -6px;
+  border-radius: 8px;
+  background: linear-gradient(90deg, #142b27db 38%, #bfebaebf 38% 62%, #142b27db 62%);
+  box-shadow:
+    0 0 0 1px #fff8,
+    0 2px 8px #0006;
+}
+.putt-track::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: -3px;
+  height: 18px;
+  border-left: 2px solid white;
+  transform: translateX(-50%);
+}
+.putt-track.vertical {
+  transform: rotate(-90deg);
+}
+.putt-track.locked {
+  background: #142b2780;
+}
+.putt-track i {
+  position: absolute;
+  z-index: 1;
+  width: 6px;
+  height: 24px;
+  top: -6px;
+  transform: translateX(-50%);
+  background: #ffe293;
+  border-radius: 4px;
+  box-shadow:
+    0 0 0 1px #624720,
+    0 1px 6px #0009;
+}
+.putt-track.locked i {
+  z-index: 2;
+  height: 8px;
+  top: 2px;
+  width: 8px;
 }

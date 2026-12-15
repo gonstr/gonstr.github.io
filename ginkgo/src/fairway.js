@@ -46,14 +46,33 @@ export function createFairway(host, pin, hole, finish, onSettled) {
   );
   scene.add(sky, new T.HemisphereLight(0xdcefff, 0xe3c596, 1.66));
   const light = new T.DirectionalLight([0xffe6ba, 0xffda9b, 0xfff1d1][hole.theme], 3.28);
-  light.position.set(40, 55, -55);
-  light.target.position.z = -32;
+  const sun = vec(hole.theme === 1 ? -48 : 48, hole.theme === 2 ? 41 : 54, -22).normalize();
+  const shadow = light.shadow;
   light.castShadow = true;
-  Object.assign(light.shadow.camera, { left: -34, right: 34, bottom: -34, top: 34, near: 0.5, far: 165 });
-  light.shadow.mapSize.set(2048, 2048);
-  light.shadow.bias = -0.00025;
-  light.shadow.normalBias = 0.035;
+  Object.assign(shadow.camera, { left: -120, right: 120, bottom: -90, top: 90, near: 1, far: 360 });
+  shadow.camera.updateProjectionMatrix();
+  const resolution = Math.min(renderer.capabilities.maxTextureSize, 4096);
+  shadow.mapSize.set(resolution, resolution * 0.75);
+  shadow.bias = -0.00012;
+  shadow.normalBias = 0.045;
   scene.add(light, light.target);
+
+  // Align the sun's orthographic grid to whole texels so shadows don't shimmer
+  // as the chase camera moves. Keep the sun direction constant throughout.
+  const texel = 240 / resolution;
+  const shadowRight = vec(0, 1, 0).cross(sun).normalize();
+  const shadowUp = sun.clone().cross(shadowRight);
+  function updateSun(target) {
+    const focus = light.target.position;
+    // Look down the fairway, with space behind the camera for nearby casters.
+    focus.subVectors(target, camera.position).setY(0).setLength(68).add(camera.position);
+    focus.y = ground(hole, focus.x, -focus.z);
+    for (const axis of [shadowRight, shadowUp]) {
+      const offset = focus.dot(axis);
+      focus.addScaledVector(axis, Math.round(offset / texel) * texel - offset);
+    }
+    light.position.copy(focus).addScaledVector(sun, 180);
+  }
 
   const box = new T.BoxGeometry();
   const tube = new T.CylinderGeometry(1, 1, 1, 24);
@@ -136,12 +155,45 @@ export function createFairway(host, pin, hole, finish, onSettled) {
   const rim = add(disc, tube, bag[0].color, 0, 0, 0, 0.124, 0.021);
   add(disc, tube, white, 0, 0.011, 0, 0.073, 0.004);
   add(disc, box, navy, 0, 0.015, 0, 0.112, 0.003, 0.027);
+  const dotLimit = 58;
+  const dotPosition = new T.Vector3();
+  const dotMatrix = new T.Matrix4();
   const dots = new T.InstancedMesh(
     new T.SphereGeometry(1, 8, 6),
     new T.MeshBasicMaterial({ color: 0xfffce1, transparent: true }),
-    72,
+    dotLimit,
   );
+  dots.instanceMatrix.setUsage(T.DynamicDrawUsage);
+  dots.frustumCulled = false;
   scene.add(dots);
+
+  function animatePreview(points, seconds) {
+    // Fractional sample spacing keeps the line continuous as power changes.
+    const last = points.length - 1;
+    const spacing = Math.max(2.5, last / dotLimit);
+    const phase = (seconds * 2) % 1;
+    let count = 0;
+    for (let i = 0; i < dotLimit; i++) {
+      const sample = (i + phase) * spacing;
+      if (sample >= last) break;
+      const k = Math.floor(sample);
+      const a = points[k],
+        b = points[k + 1],
+        t = sample - k;
+      dotPosition.set(
+        T.MathUtils.lerp(a.x, b.x, t),
+        T.MathUtils.lerp(a.y, b.y, t),
+        -T.MathUtils.lerp(a.z, b.z, t),
+      );
+      // Taper the ends so dots don't pop in or pile up at the landing point.
+      const fade = T.MathUtils.smoothstep(Math.min(sample, last - sample) / spacing, 0, 0.65);
+      const r = (0.021 + dotPosition.distanceTo(origin) * 0.00155) * fade;
+      dots.setMatrixAt(count++, dotMatrix.makeScale(r, r, r).setPosition(dotPosition));
+    }
+    dots.count = count;
+    dots.instanceMatrix.needsUpdate = true;
+  }
+
   const trailBuffer = new T.BufferGeometry();
   const trailVertices = new T.BufferAttribute(new Float32Array(39 * 3), 3);
   trailBuffer.setAttribute('position', trailVertices);
@@ -163,8 +215,6 @@ export function createFairway(host, pin, hole, finish, onSettled) {
     skip = false;
   function configure(s, path, preview, lie) {
     origin.set(lie.x, stanceHeight(hole, lie), -lie.z);
-    light.position.copy(origin).add(vec(hole.theme === 1 ? -48 : 48, hole.theme === 2 ? 41 : 54, -22));
-    light.target.position.copy(origin);
     settings = s;
     lieNow = lie;
     shot = path;
@@ -176,15 +226,6 @@ export function createFairway(host, pin, hole, finish, onSettled) {
     settled = skip = false;
     tail.visible = false;
     dots.visible = preview;
-    const stride = Math.max(1, Math.ceil(path.points.length / 58));
-    dots.count = Math.ceil(path.points.length / stride);
-    for (let i = 0; i < dots.count; i++) {
-      const p = path.points[i * stride],
-        size = 0.024 + position(p).distanceTo(origin) * 0.0018;
-      dots.setMatrixAt(i, new T.Matrix4().makeScale(size, size, size).setPosition(position(p)));
-    }
-    dots.instanceMatrix.needsUpdate = true;
-    dots.computeBoundingSphere();
     rim.material.color.set(bag[s.disc].color);
   }
   function resize() {
@@ -221,16 +262,7 @@ export function createFairway(host, pin, hole, finish, onSettled) {
     const at = moving ? pts.length - 1 : 0;
     const p = pts[at];
     const pos = position(p);
-    if (dots.visible) {
-      const stride = Math.ceil(pts.length / 58);
-      for (let i = 0; i < dots.count; i++) {
-        const k = Math.min(pts.length - 1, i * stride + Math.floor(((idle * 2) % 1) * stride));
-        const v = position(pts[k]),
-          r = 0.021 + v.distanceTo(origin) * 0.00155;
-        dots.setMatrixAt(i, new T.Matrix4().makeScale(r, r, r).setPosition(v));
-      }
-      dots.instanceMatrix.needsUpdate = true;
-    }
+    if (dots.visible) animatePreview(pts, idle);
     if (!moving) disc.position.copy(hand);
     else {
       if (!released) {
@@ -257,6 +289,10 @@ export function createFairway(host, pin, hole, finish, onSettled) {
       const q = p.rotation;
       disc.quaternion.set(-q.x, -q.y, q.z, q.w);
     } else disc.rotateY(-flight * spin * 22);
+    if (moving && shot.chainOutAt !== undefined) {
+      const after = flight - shot.chainOutAt;
+      chains.rotation.x = Math.sin(after * 30) * 0.2 * Math.exp(-after * 4);
+    }
     if (moving && shot.result) {
       if (!ended) shot.duration = flight;
       const after = flight - shot.duration;
@@ -299,12 +335,6 @@ export function createFairway(host, pin, hole, finish, onSettled) {
       camera.position.y,
       ground(hole, camera.position.x, -camera.position.z) + 0.55,
     );
-    // Keep the sun's shadow map around the live camera throughout a long drive.
-    if (moving) {
-      const shift = pos.clone().sub(light.target.position);
-      light.target.position.add(shift);
-      light.position.add(shift);
-    }
     if (visitors) {
       const scored = moving && ended && shot.result === 'Chains!';
       const elapsed = flight - shot.duration - 0.9;
@@ -325,6 +355,7 @@ export function createFairway(host, pin, hole, finish, onSettled) {
         }
       } else visitors.idle(idle);
     }
+    updateSun(target);
     camera.lookAt(target);
     camera.updateMatrixWorld();
     sky.position.copy(camera.position);

@@ -265,114 +265,47 @@ function Spores({ brightness }) {
   );
 }
 
-// One of the "spores" is secretly a disc golf disc — click it to open the flight guide.
-// Floats like the others, then reappears somewhere new each cycle.
-function randomDiscDrift() {
-  return {
-    left: 8 + Math.random() * 84,
-    top: 25 + Math.random() * 65,
-    driftX: -40 + Math.random() * 80,
-    driftY: -60 + Math.random() * -20,
-  };
-}
-
-function DiscIcon({ solid }) {
-  return (
-    <svg viewBox="0 0 24 24" width="13" height="13">
-      <ellipse cx="12" cy="13" rx="10" ry="4.2" fill={solid ? 'rgb(214, 196, 168)' : 'rgba(255, 245, 225, 0.55)'} />
-      <ellipse cx="12" cy="11.6" rx="10" ry="4.2" fill={solid ? 'rgb(255, 250, 240)' : 'rgba(255, 250, 240, 0.85)'} />
-      <ellipse cx="12" cy="11.6" rx="6" ry="2.3" fill="none" stroke={solid ? 'rgb(190, 168, 135)' : 'rgba(200, 180, 150, 0.6)'} strokeWidth="0.8" />
-    </svg>
-  );
-}
-
-function DiscSpore({ onClick }) {
-  const [drift, setDrift] = useState(randomDiscDrift);
+// Give each secret a different half of the sky so their click targets stay apart.
+function SecretSpore({ game = false, onClick }) {
+  function drift() {
+    return {
+      left: (game ? 62 : 12) + Math.random() * 26 + '%',
+      top: 28 + Math.random() * 57 + '%',
+      '--drift-x': (Math.random() - .5) * 12 + 'vw',
+      '--drift-y': -8 - Math.random() * 9 + 'vh',
+      '--size': 8 + Math.random() * 5 + 'px',
+    };
+  }
+  const [position, setPosition] = useState(drift);
   return (
     <button
-      className="disc-spore"
+      className={game ? 'secret-spore game-spore' : 'secret-spore guide-spore'}
+      aria-label={game ? 'Play disc golf' : 'Disc flight guide'}
       onClick={onClick}
-      onAnimationIteration={(e) => e.target === e.currentTarget && setDrift(randomDiscDrift())}
-      aria-label="Disc flight guide"
-      style={{
-        left: `${drift.left}%`,
-        top: `${drift.top}%`,
-        '--drift-x': `${drift.driftX}px`,
-        '--drift-y': `${drift.driftY}px`,
+      style={position}
+      onAnimationIteration={(e) => {
+        if (e.target === e.currentTarget) setPosition(drift());
       }}
     >
-      <span className="disc-spore-faint">
-        <DiscIcon />
-      </span>
-      <span className="disc-spore-reveal">
-        <DiscIcon solid />
-      </span>
+      <span className="secret-seed"><span className="spore-glow" /></span>
+      <svg viewBox="0 0 44 44" aria-hidden="true" fill="none" stroke="currentColor"
+        strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8">
+        {game ? (
+          <>
+            <path d="M17 9h22v3H17zM28 12v25m-6 0h12M17 24h22l-3 6H20z" />
+            <path strokeWidth="1.25" d="M19 12l5 12m-1-12 3 12m11-12-5 12m1-12-3 12M22 27h12" />
+            <ellipse className="basket-disc" cx="27" cy="26" rx="6" ry="1.6" fill="#ffbb63" stroke="none" />
+          </>
+        ) : (
+          <>
+            <path d="M6 6v31h32" />
+            <path stroke="#80e6ff" d="M22 33C22 21 38 16 32 6" />
+            <path d="M22 33C22 19 26 13 21 6" />
+            <path stroke="#ffbc80" d="M22 33Q22 14 11 10" />
+          </>
+        )}
+      </svg>
     </button>
-  );
-}
-
-// Leaf edges in the photo, measured at 720px wide. Use the inner leaves
-// instead when the outside of the photo is cropped away.
-const catPerches = [
-  [563, 276, -16],
-  [203, 254, 8],
-  [380, 276, 3],
-  [325, 174, -12],
-  [409, 244, 6],
-];
-
-function HiddenCat({ onClick, hidden }) {
-  const [perch, setPerch] = useState(() => Math.floor(Math.random() * catPerches.length));
-  const [hiding, setHiding] = useState(false);
-  const [hovered, setHovered] = useState(false);
-  const [focused, setFocused] = useState(false);
-
-  useEffect(() => {
-    if (hidden || hovered || focused) return;
-    const timer = setTimeout(() => {
-      if (hiding) {
-        const step = 1 + Math.floor(Math.random() * (catPerches.length - 1));
-        setPerch((current) => (current + step) % catPerches.length);
-      }
-      setHiding(!hiding);
-    }, hiding ? 3000 + Math.random() * 3000 : 7000 + Math.random() * 4000);
-    return () => clearTimeout(timer);
-  }, [hidden, hiding, hovered, focused]);
-
-  const [x, y, tilt] = catPerches[perch];
-  return (
-    <div className="cat-layer" style={{ '--cat-mask': `url(${process.env.PUBLIC_URL}/ginkgo-bg-mask.png)` }}>
-      <button
-        hidden={hidden}
-        className="hidden-cat"
-        aria-label="Play disc golf"
-        data-hiding={hiding && !focused}
-        data-perch={perch}
-        style={{ '--x': x, '--y': y, '--tilt': tilt + 'deg' }}
-        onMouseEnter={() => setHovered(true)}
-        onMouseLeave={() => setHovered(false)}
-        onFocus={() => setFocused(true)}
-        onBlur={() => setFocused(false)}
-        onClick={() => {
-          setHovered(false);
-          setFocused(false);
-          onClick();
-        }}
-      >
-        <svg viewBox="0 0 100 90" aria-hidden="true">
-          <g className="cat-eyes">
-            {[-1, 1].map(side => (
-              <g key={side} transform={`translate(${50 + side * 16} 42) rotate(${-side * 12})`}>
-                <ellipse rx="10" ry="7" fill="#151714"/>
-                <ellipse rx="8" ry="5.4" fill="#ffda60"/>
-                <ellipse rx="2.5" ry="5.4" fill="#101310"/>
-                <circle cx="-2" cy="-2" r="1.35" fill="white"/>
-              </g>
-            ))}
-          </g>
-        </svg>
-      </button>
-    </div>
   );
 }
 
@@ -488,8 +421,12 @@ function App() {
       <NightOrbs brightness={activeTime.brightness} bgMask={`${process.env.PUBLIC_URL}/ginkgo-bg-mask.png`} />
       <CityLights brightness={activeTime.brightness} bgMask={`${process.env.PUBLIC_URL}/ginkgo-bg-mask.png`} />
       <Spores brightness={activeTime.brightness} />
-      <HiddenCat hidden={overlayOpen} onClick={() => openOverlay(GAME_HASH)} />
-      {!overlayOpen && <DiscSpore onClick={() => openOverlay(GUIDE_HASH)} />}
+      {!overlayOpen && (
+        <>
+          <SecretSpore onClick={() => openOverlay(GUIDE_HASH)} />
+          <SecretSpore game onClick={() => openOverlay(GAME_HASH)} />
+        </>
+      )}
       <Suspense fallback={null}>
         {hash === GUIDE_HASH && <FlightGuide onClose={closeOverlay} />}
         {hash === GAME_HASH && <DiscGolfGame onClose={closeOverlay} />}

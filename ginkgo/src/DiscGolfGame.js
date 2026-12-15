@@ -1,6 +1,19 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { bag, holes, simulate, center, ground, distance, stance, tee, putting, clamp } from './course';
-import { quests, matches, progress, saveKey, loadBest } from './quests';
+import React, { useLayoutEffect, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  aimPutt,
+  bag,
+  holes,
+  simulate,
+  center,
+  width,
+  ground,
+  distance,
+  stance,
+  tee,
+  putting,
+  clamp,
+} from './course';
+import { challenges, matches, progress, saveKey, loadBest, teeDisc } from './challenges';
 import { loadPhysics } from './physics';
 import { woodsAudio } from './woodsAudio';
 import { createFairway } from './fairway';
@@ -37,10 +50,40 @@ function Icon({ name }) {
 }
 
 function MapView({ hole, shot, show, lie, previous, aim }) {
-  const line = Array.from({ length: 80 }, (_, i) => {
-    const z = (i * hole.z) / 79;
-    return center(hole, z) + ',' + -z;
-  }).join(' ');
+  const fairway = useMemo(() => {
+    const left = [],
+      right = [];
+    for (let i = 0; i <= 80; i++) {
+      const z = (i * hole.z) / 80;
+      const x = center(hole, z);
+      const radius = width(hole, z);
+      left.push([x - radius, -z]);
+      right.push([x + radius, -z]);
+    }
+    const green = width(hole, hole.z);
+    const pad = width(hole, 0);
+    return [
+      'M',
+      ...left,
+      'A',
+      green,
+      green,
+      0,
+      0,
+      1,
+      right.pop(),
+      'L',
+      ...right.reverse(),
+      'A',
+      pad,
+      pad,
+      0,
+      0,
+      1,
+      left[0],
+      'Z',
+    ].join(' ');
+  }, [hole]);
   const mid = (Math.max(...hole.line) + Math.min(...hole.line)) / 2;
   const span = hole.z + 58;
   const trace = (path) =>
@@ -70,19 +113,13 @@ function MapView({ hole, shot, show, lie, previous, aim }) {
         viewBox={[mid - span * 0.36, -hole.z - 29, span * 0.72, span].join(' ')}
         aria-label="Overhead view of the fairway"
       >
-        <polyline
-          points={line}
+        <path
+          d={fairway}
           stroke="#4b734c"
-          strokeWidth={2 * hole.width + 14}
-          fill="none"
-          strokeLinecap="round"
-        />
-        <polyline
-          points={line}
-          stroke="#99b462"
-          strokeWidth={2 * hole.width}
-          fill="none"
-          strokeLinecap="round"
+          strokeWidth="14"
+          strokeLinejoin="round"
+          fill="#99b462"
+          paintOrder="stroke"
         />
         {previous && <polyline points={trace(previous)} fill="none" stroke="#ffad50" strokeWidth="3" />}
         {show && (
@@ -114,6 +151,40 @@ function MapView({ hole, shot, show, lie, previous, aim }) {
     </div>
   );
 }
+function PuttMeter({ horizontal, reading }) {
+  const needle = useRef(null);
+  const vertical = horizontal !== null;
+  useLayoutEffect(() => {
+    const start = performance.now();
+    let frame;
+    function tick(now) {
+      // Lock the last rendered position, even when a frame takes longer than usual.
+      const value = -Math.cos((Math.max(0, now - start) * Math.PI) / 1350);
+      reading.current = value;
+      needle.current.style.left = 50 + value * 50 + '%';
+      frame = requestAnimationFrame(tick);
+    }
+    tick(start);
+    return () => {
+      cancelAnimationFrame(frame);
+      reading.current = null;
+    };
+  }, [vertical, reading]);
+
+  return (
+    <div className="putt-meter" aria-hidden="true">
+      {vertical && (
+        <div className="putt-track locked">
+          <i style={{ left: 50 + horizontal * 50 + '%' }} />
+        </div>
+      )}
+      <div className={vertical ? 'putt-track vertical' : 'putt-track'}>
+        <i ref={needle} />
+      </div>
+    </div>
+  );
+}
+
 const fresh = () => holes.map(() => []);
 function signed(n) {
   return n > 0 ? '+' + n : n === 0 ? 'E' : String(n);
@@ -127,6 +198,8 @@ export default function DiscGolfGame({ onClose }) {
     pointer = useRef(null),
     leanTimer = useRef(),
     timer = useRef();
+  const reading = useRef(null);
+  const [horizontal, setHorizontal] = useState(null);
   const [ending, setEnding] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [panel, setPanel] = useState('');
@@ -136,7 +209,9 @@ export default function DiscGolfGame({ onClose }) {
   const [unsaved, setUnsaved] = useState(false);
   const [number, setNumber] = useState(() => Math.min(best.length, holes.length - 1));
   const [round, setRound] = useState(fresh);
-  const [settings, setSettings] = useState(() => stance(holes[number], tee));
+  const [settings, setSettings] = useState(() => ({ ...stance(holes[number], tee), disc: teeDisc(number) }));
+  // Remember each hole's bag selection separately from the automatic putter.
+  const selections = useRef({ [number]: settings.disc });
   const [phase, setPhase] = useState('ready');
   const [preview, setPreview] = useState(true);
   const [music, setMusic] = useState(true);
@@ -149,6 +224,13 @@ export default function DiscGolfGame({ onClose }) {
   const { steps, count, passed, over, limit } = useMemo(() => progress(number, history), [number, history]);
   const done = over;
   const step = steps[count];
+  // Show credit at impact, while the landing notice is still on screen.
+  const earned = phase === 'landing' && matches(step, landed);
+  const checked = count + Number(earned);
+  useEffect(() => {
+    if (earned) audio.current?.play('challenge');
+  }, [earned]);
+  const lastMiss = useMemo(() => last && step?.feedback?.(last), [step, last]);
   useEffect(() => {
     if (!passed || best[number] <= history.length) return;
     const next = best.slice();
@@ -182,6 +264,7 @@ export default function DiscGolfGame({ onClose }) {
     return audio.current;
   }
   function toggle(which) {
+    setHorizontal(null);
     clearPress();
     const next = panel === which ? '' : which;
     if (which === 'bag') fx(next ? 'open' : 'close');
@@ -235,6 +318,7 @@ export default function DiscGolfGame({ onClose }) {
     pointer.current = null;
   }
   function cancel() {
+    setHorizontal(null);
     clearPress();
     clearInterval(leanTimer.current);
     if (charge.current) {
@@ -248,17 +332,21 @@ export default function DiscGolfGame({ onClose }) {
     if (i > best.length) return;
     cancel();
     if (reset) setRound(round.map((a, j) => (i === j ? [] : a)));
-    setSettings(stance(holes[i], reset ? tee : round[i].at(-1)?.end || tee));
+    const nextLie = reset ? tee : round[i].at(-1)?.end || tee;
+    const next = stance(holes[i], nextLie);
+    const saved = reset && i !== number ? undefined : selections.current[i];
+    selections.current[i] = saved ?? teeDisc(i, selections.current[number]);
+    if (next.style !== 'PUTT') next.disc = selections.current[i];
+    if (phase === 'flight') {
+      // Stop the old flight before its finish callback can queue a landing.
+      engine.current.configure(next, simulate(holes[i], next, nextLie), preview, nextLie);
+    }
+    setSettings(next);
     setPanel('');
     setNumber(i);
   }
   function restartHole() {
     clearTimeout(timer.current);
-    if (phase === 'flight') {
-      // Stop the old flight before its finish callback can queue a landing.
-      const initial = stance(hole, tee);
-      engine.current.configure(initial, simulate(hole, initial), preview, tee);
-    }
     setLanded(null);
     setPhase('ready');
     select(number, true);
@@ -266,13 +354,25 @@ export default function DiscGolfGame({ onClose }) {
   function begin() {
     if (!ready || charge.current) return;
     fx();
+    if (putt) {
+      if (reading.current === null) return;
+      const value = reading.current;
+      reading.current = null;
+      if (horizontal === null) {
+        setHorizontal(value);
+      } else {
+        setHorizontal(null);
+        launch(aimPutt(hole, lie, horizontal, value));
+      }
+      return;
+    }
     const start = performance.now();
-    const meter = { expires: start + (putt ? 2680 : 2180) };
+    const meter = { expires: start + 2180 };
     charge.current = meter;
     setPhase('charge');
     const tick = () => {
       if (charge.current !== meter) return;
-      meter.power = clamp(Math.round((performance.now() - start) / (putt ? 20 : 15)), 5, 100);
+      meter.power = clamp(Math.round((performance.now() - start) / 15), 5, 100);
       update({ power: meter.power });
       if (performance.now() >= meter.expires) {
         cancel();
@@ -292,7 +392,9 @@ export default function DiscGolfGame({ onClose }) {
     charge.current = null;
     cancelAnimationFrame(meter.frame);
     // Throw at the last displayed power, even on a low frame rate device.
-    const final = { ...settings, power: meter.power };
+    launch({ ...settings, power: meter.power });
+  }
+  function launch(final) {
     const path = simulate(hole, final, lie);
     setSettings(final);
     engine.current.configure(final, path, false, lie);
@@ -314,14 +416,14 @@ export default function DiscGolfGame({ onClose }) {
         return;
       }
       if (!audio.current && e.key !== 'Escape') fx();
-      if (loaded && !error && e.code === 'KeyR' && !e.repeat && (!panel || panel === 'quests')) {
+      if (loaded && !error && e.code === 'KeyR' && !e.repeat && (!panel || panel === 'challenges')) {
         e.preventDefault();
         restartHole();
         return;
       }
       if (phase === 'ready' && !e.repeat) {
-        if (e.code === 'KeyQ') {
-          toggle('quests');
+        if (e.code === 'KeyC') {
+          toggle('challenges');
           return;
         }
         if (e.code === 'KeyB' && !done && !putt) {
@@ -346,13 +448,17 @@ export default function DiscGolfGame({ onClose }) {
         return;
       }
       if (e.key === 'Escape') {
-        if (charge.current || pointer.current) cancel();
+        if (horizontal !== null || charge.current || pointer.current) cancel();
         else onClose();
         return;
       }
       if (e.code === 'Space') {
         e.preventDefault();
         if (!e.repeat && !pointer.current) begin();
+        return;
+      }
+      if (putt) {
+        if (e.code === 'KeyQ') setHorizontal(null);
         return;
       }
       if (!ready && phase !== 'charge') return;
@@ -366,7 +472,7 @@ export default function DiscGolfGame({ onClose }) {
         case 'KeyS':
           update({ lean: 0 });
           break;
-        case 'KeyC':
+        case 'KeyQ':
           if (ready) setSettings(stance(hole, lie, settings));
           break;
         case 'ArrowLeft':
@@ -409,6 +515,11 @@ export default function DiscGolfGame({ onClose }) {
   );
   function press(e) {
     if (!ready || ![0, 2].includes(e.button)) return;
+    if (putt) {
+      if (e.button === 0) begin();
+      else cancel();
+      return;
+    }
     e.currentTarget.setPointerCapture(e.pointerId);
     clearPress();
     const press = { x: e.clientX, y: e.clientY, aim, pitch, drag: false };
@@ -545,10 +656,49 @@ export default function DiscGolfGame({ onClose }) {
               </button>
             </div>
           </header>
-          {!panel && !busy && !done && (
-            <button className="quest-chip" title="Quest journal · Q" onClick={() => toggle('quests')}>
-              <kbd>Q</kbd> {step ? step.title : '✓ Finish in the basket'} · {history.length}/{limit} throws
-              {step && putt ? ' · Restart with R' : ''}
+          {!panel && !done && (
+            <button
+              className="challenge-list"
+              title="Challenge details · C"
+              disabled={busy}
+              onClick={() => toggle('challenges')}
+            >
+              <span className="challenge-heading">
+                <kbd>C</kbd> Details
+                <small>
+                  {history.length + Number(phase === 'landing')}/{limit} throws
+                </small>
+              </span>
+              <span aria-live="polite">
+                {[...steps, { title: 'Finish in the basket' }].map(({ title }, i) => {
+                  const complete =
+                    i < checked || (i === steps.length && phase === 'landing' && landed.result === 'Chains!');
+                  const current = !complete && i === checked;
+                  return (
+                    <span
+                      key={title}
+                      className={
+                        'challenge-row' +
+                        (complete ? ' complete' : '') +
+                        (earned && i === count ? ' earned' : '')
+                      }
+                      aria-current={current ? 'step' : undefined}
+                    >
+                      <span className="challenge-mark">
+                        {complete ? (
+                          <svg viewBox="0 0 16 16" aria-label="Completed" role="img">
+                            <path d="M3 8l3.4 3.5L13 4.7" pathLength="1" />
+                          </svg>
+                        ) : (
+                          i + 1
+                        )}
+                      </span>
+                      {title}
+                    </span>
+                  );
+                })}
+              </span>
+              {step && putt && !busy && <small>Restart with R</small>}
             </button>
           )}
           {showMap && !done && (
@@ -561,7 +711,11 @@ export default function DiscGolfGame({ onClose }) {
           )}
           {(ready || charging) && (
             <>
-              <div className="reticle" style={{ transform: 'rotate(' + lean + 'deg)' }} />
+              {putt ? (
+                <PuttMeter horizontal={horizontal} reading={reading} />
+              ) : (
+                <div className="reticle" style={{ transform: 'rotate(' + lean + 'deg)' }} />
+              )}
               <footer>
                 <div className="hands">
                   <button
@@ -594,25 +748,40 @@ export default function DiscGolfGame({ onClose }) {
                       {leanButton(1, 'D')}
                     </div>
                   )}
-                  <button
-                    title="Recenter · C"
-                    onClick={() => setSettings(stance(hole, lie, settings))}
-                    disabled={busy}
-                  >
-                    Aim {pitch.toFixed(1)}°
-                  </button>
-                  <button
-                    className="hold"
-                    title="Drag to aim · Hold mouse or Space · Keep holding to cancel"
-                    onPointerDown={(e) => {
-                      e.currentTarget.setPointerCapture(e.pointerId);
-                      begin();
-                    }}
-                    onPointerUp={release}
-                    onPointerCancel={cancel}
-                  >
-                    {charging ? 'Release' : putt ? 'Hold to putt' : 'Hold to throw'}
-                  </button>
+                  {putt ? (
+                    <>
+                      {horizontal !== null && (
+                        <button onClick={cancel}>
+                          Reset <kbd>Esc</kbd>
+                        </button>
+                      )}
+                      <button className="hold" onClick={begin} aria-live="polite">
+                        {horizontal === null ? '↔ Lock direction' : '↕ Lock height & putt'} · Click or Space
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <button
+                        title="Recenter · Q"
+                        onClick={() => setSettings(stance(hole, lie, settings))}
+                        disabled={busy}
+                      >
+                        Aim {pitch.toFixed(1)}°
+                      </button>
+                      <button
+                        className="hold"
+                        title="Drag to aim · Hold mouse or Space · Keep holding to cancel"
+                        onPointerDown={(e) => {
+                          e.currentTarget.setPointerCapture(e.pointerId);
+                          begin();
+                        }}
+                        onPointerUp={release}
+                        onPointerCancel={cancel}
+                      >
+                        {charging ? 'Release' : 'Hold to throw'}
+                      </button>
+                    </>
+                  )}
                 </div>
               </footer>
               {charging && (
@@ -632,7 +801,9 @@ export default function DiscGolfGame({ onClose }) {
           {phase === 'landing' && (
             <div className="notice">
               {step &&
-                (matches(step, landed) ? '✓ ' + step.title + ' · ' : 'Still needed · ' + step.title + ' · ')}
+                (earned
+                  ? '✓ ' + step.title + ' · '
+                  : (step.feedback?.(landed) || 'Still needed · ' + step.title) + ' · ')}
               {landed.result} · {landed.travel.toFixed(1)} m
             </div>
           )}
@@ -645,15 +816,22 @@ export default function DiscGolfGame({ onClose }) {
               <h2>
                 {passed
                   ? number === holes.length - 1
-                    ? 'Course complete'
+                    ? 'Congratulations!'
                     : 'Challenge complete'
                   : step
                     ? 'Still needed · ' + step.title
                     : 'Throw limit reached'}
               </h2>
+              {passed && number === holes.length - 1 && (
+                <p>
+                  You completed all the challenges!
+                  <br />
+                  For more challenges, contact your favourite course designer. ❤️
+                </p>
+              )}
               {!passed && <p>{step ? step.tip : 'Reach the basket in ' + limit + ' throws or fewer.'}</p>}
               {unsaved && <small>Progress is available in this tab only.</small>}
-              {passed && <button onClick={() => toggle('quests')}>Quests</button>}
+              {passed && <button onClick={() => toggle('challenges')}>Challenges</button>}
               <button className={!passed ? 'next' : ''} onClick={restartHole}>
                 <kbd>R</kbd> Restart hole
               </button>
@@ -669,18 +847,18 @@ export default function DiscGolfGame({ onClose }) {
       {panel && (
         <div className="veil" onClick={() => toggle(panel)}>
           <section
-            className={panel === 'quests' ? 'inventory journal' : 'inventory'}
+            className={panel === 'challenges' ? 'inventory journal' : 'inventory'}
             role="dialog"
-            aria-label={panel === 'bag' ? 'Disc bag' : panel === 'quests' ? 'Quest journal' : 'Scorecard'}
+            aria-label={panel === 'bag' ? 'Disc bag' : panel === 'challenges' ? 'Challenges' : 'Scorecard'}
             onClick={(e) => e.stopPropagation()}
           >
             <div className="panel-head">
-              <h2>{panel === 'bag' ? 'Your bag' : panel === 'quests' ? 'Quest journal' : 'Scorecard'}</h2>
+              <h2>{panel === 'bag' ? 'Your bag' : panel === 'challenges' ? 'Challenges' : 'Scorecard'}</h2>
               <button title="Close panel" onClick={() => toggle(panel)}>
                 <Icon name="close" />
               </button>
             </div>
-            {panel === 'quests' ? (
+            {panel === 'challenges' ? (
               <>
                 <div className="lesson">
                   <strong>
@@ -693,12 +871,13 @@ export default function DiscGolfGame({ onClose }) {
                         {item.title}
                       </h3>
                       <p>{item.tip}</p>
+                      {i === count && lastMiss && <small>Last throw · {lastMiss}</small>}
                     </div>
                   ))}
                   {number !== 0 && (
                     <small>
                       {steps.length > 1
-                        ? 'In order · 15 m of clear flight per shot'
+                        ? 'In order · At least 15 m of clear flight per shot'
                         : 'At least 15 m of clear flight'}
                     </small>
                   )}
@@ -707,7 +886,7 @@ export default function DiscGolfGame({ onClose }) {
                 <button onClick={restartHole}>
                   <kbd>R</kbd> Restart hole
                 </button>
-                <button onClick={() => toggle('quests')}>Back to game</button>
+                <button onClick={() => toggle('challenges')}>Back to game</button>
               </>
             ) : panel === 'bag' ? (
               <>
@@ -719,6 +898,7 @@ export default function DiscGolfGame({ onClose }) {
                       aria-pressed={disc === i}
                       onClick={() => {
                         fx('pick');
+                        selections.current[number] = i;
                         update({ disc: i });
                         toggle('bag');
                       }}
@@ -757,7 +937,7 @@ export default function DiscGolfGame({ onClose }) {
                         <small>
                           Par {h.par} · {Math.round(h.length)} m · {signed(h.elevation.at(-1))} m
                         </small>
-                        <small>{quests[i].map((q) => q.title).join(' → ')}</small>
+                        <small>{challenges[i].map((q) => q.title).join(' → ')}</small>
                       </span>
                       <em>{best[i] ? '✓ ' + best[i] : i > completed ? 'Locked' : '–'}</em>
                     </button>

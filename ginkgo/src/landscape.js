@@ -29,7 +29,9 @@ function noise(x, z) {
 }
 
 export function groundMesh(h) {
-  const mesh = new T.PlaneGeometry(420, 530, 280, 354);
+  // Keep terrain past both ends of long holes, including the final bench.
+  const length = Math.max(530, h.z + 160);
+  const mesh = new T.PlaneGeometry(420, length, 280, Math.ceil(length / 1.5));
   mesh.rotateX(-Math.PI / 2);
   const p = mesh.attributes.position;
   for (let i = 0; i < p.count; i++) {
@@ -88,7 +90,7 @@ function terrain(scene, h, rand, physics) {
   for (let i = 0; i < pos.count; i++) {
     const a = (pos.getX(i) + 0.5) * tau;
     const t = pos.getY(i) + 0.5;
-    const r = 210 + t * 240;
+    const r = Math.max(210, h.z / 2 + 20) + t * 240;
     const x = Math.cos(a) * r,
       z = Math.sin(a) * r;
     const n =
@@ -281,14 +283,14 @@ export function landscape(scene, h, physics) {
     if (clearing(x, z)) item.short = true;
     grass.push(item);
   }
-  // Short grass covers the playable strip too, leaving room for the tee.
+  // Thin the fairway without changing flower locations or the seed for rocks.
   for (let i = 0; i < 26000; i++) {
     const z = (i < 7400 ? rand() * 25 : rand() * (h.z + 18)) - 6;
     const off = (rand() - 0.5) * 27;
     const x = center(h, z) + off;
     if (Math.abs(x) < 1.27 && z < 1.2 && z > -3.4) continue;
     const item = { x, y: ground(h, x, z), z, short: true };
-    grass.push(item);
+    if (i % 2 === 0 || z > h.z) grass.push(item);
     if (rand() < 0.027 && Math.abs(off) > 2) blooms.push(item);
   }
   const stone = new T.IcosahedronGeometry(1, 2);
@@ -312,6 +314,20 @@ export function landscape(scene, h, physics) {
       return new T.Color(0x8d8c84).multiplyScalar(0.52 + rand() * 0.65);
     },
   );
+  // Blend the green into a meadow beyond the pin, thinning toward the woods.
+  const meadow = randomStream(8317 + h.id);
+  for (let i = 0; i < 9500; i++) {
+    const depth = 5 + meadow() * 60;
+    const offset = (meadow() - 0.5) * 60;
+    const x = h.x + offset;
+    const z = h.z + depth;
+    const edge = Math.max(depth - 40, (Math.abs(offset) - 20) * 2.5);
+    if (meadow() < edge / 25) continue;
+    const short = clearing(x, z) || depth < 13 + noise(x / 5, z / 5) * 10;
+    const item = { x, y: ground(h, x, z), z, short };
+    grass.push(item);
+    if (!short && meadow() < 0.025) blooms.push(item);
+  }
   const blades = [];
   for (let i = 0; i < 9; i++) {
     const x = rand() - 0.5,

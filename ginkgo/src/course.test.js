@@ -48,3 +48,19 @@ test('putting automatically selects a straight stroke on every green', () => {
     }
   }
 });
+
+test('moderate height maximizes carry and a steep spike trades distance for height', () => {
+  const level = { ...holes[0], z: 500, width: 500, elevation: [0, 0] };
+  const drive = (disc, pitch, lean = 0) => simulate(level, { ...defaults, disc, pitch, lean, power: 100 });
+  for (const disc of [3, 6, 8, 9, 10]) {
+    const carry = drive(disc, 15).travel;
+    expect(carry).toBeGreaterThan(drive(disc, 5).travel);
+    expect(carry).toBeGreaterThan(drive(disc, 32).travel + 15);
+  }
+  const peak = (shot) => Math.max(...shot.points.map((p) => p.y));
+  const spike = drive(10, 32, -20);
+  const hyzer = drive(10, 15, -20);
+  expect(peak(spike)).toBeGreaterThan(peak(hyzer));
+  expect(spike.travel).toBeLessThan(hyzer.travel - 20);
+  expect(hyzer.travel).toBeLessThan(drive(10, 15).travel);
+});
