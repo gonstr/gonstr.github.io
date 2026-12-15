@@ -255,9 +255,14 @@ export function air(f, v, t) {
   if (f.putt) return { x: 0, y: 9.81 - f.puttDrop, z: 0, bank: 0 };
   const { speed, glide, turn, fade } = f.mold;
   const horizontal = Math.hypot(v.x, v.z);
-  const ratio = horizontal / (11 + speed * 1.16);
+  const cruise = 11 + speed * 1.16;
+  const ratio = horizontal / cruise;
   const fast = clamp((ratio - 0.62) * 1.5, 0, 1);
-  const slow = clamp((0.89 - ratio) * 2.6, 0, 1);
+  // Turn depends on reaching cruising speed. Fade also needs time to develop
+  // before landing, even for slow molds. Fade 1/2/3+ starts at about 19/20/22
+  // m/s or earlier for fast drivers. The rating still controls bank strength.
+  const fadeSpeed = Math.max(cruise, Math.min(25, 19 + 2 * fade));
+  const slow = clamp((0.89 - horizontal / fadeSpeed) * 2.6, 0, 1);
   const bank = clamp(
     f.lean + f.spin * ((-turn * 8 * fast - fade * 12 * slow) * Math.min(1, t * 1.5)),
     -69,

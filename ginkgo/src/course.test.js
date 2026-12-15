@@ -45,6 +45,53 @@ test('the bag controls flight and the throwing hand mirrors the bank', () => {
   expect(shot({ style: 'RHFH' }).points[95].x).toBeCloseTo(-shot({ style: 'RHBH' }).points[95].x);
   expect(shot({ pitch: -10 }).travel).toBeLessThan(shot({ pitch: 4 }).travel);
 });
+// Use a common launch and compare angles rather than landing position:
+// a turnover can still finish right after it has started fading left.
+test.each(bag)('$name shows its rated turn and fade at 90% power', (mold) => {
+  const level = { ...holes[0], z: 500, width: 500, elevation: [0, 0] };
+  const { points } = simulate(level, { ...defaults, disc: bag.indexOf(mold), power: 90, pitch: 10 });
+  const peak = Math.max(...points.map((p) => p.bank));
+  const finish = -points.at(-1).bank;
+  if (mold.turn === 0) expect(peak).toBe(0);
+  else if (mold.turn === -1) {
+    expect(peak).toBeGreaterThan(2);
+    expect(peak).toBeLessThan(10);
+  } else expect(peak).toBeGreaterThan(12);
+
+  // Late bank bands in degrees for fade ratings 1 through 4.
+  const bands = [0, 12, 25, 36, 50];
+  expect(finish).toBeGreaterThan(bands[mold.fade - 1]);
+  expect(finish).toBeLessThan(bands[mold.fade]);
+});
+
+test('higher speed needs more power for turn, and glide extends carry at the same speed', () => {
+  const level = { ...holes[0], z: 500, width: 500, elevation: [0, 0] };
+  const flight = (name, power) =>
+    simulate(level, { ...defaults, disc: bag.findIndex((d) => d.name === name), power, pitch: 10 });
+  const turn = (name, power) => Math.max(...flight(name, power).points.map((p) => p.bank));
+  expect(turn('Willow', 75)).toBeGreaterThan(turn('Swift', 75));
+  expect(turn('Swift', 75)).toBeGreaterThan(turn('Aurora', 75));
+  expect(turn('Aurora', 95)).toBeGreaterThan(turn('Aurora', 75));
+  expect(flight('Grove', 90).travel).toBeGreaterThan(flight('Cairn', 90).travel);
+});
+
+test.each([
+  ['Flint', 'Moss'],
+  ['Cairn', 'Grove'],
+])('%s holds the line early and fades harder than %s', (mold, neutral) => {
+  const level = { ...holes[0], z: 500, width: 500, elevation: [0, 0] };
+  const flight = (name, style = 'RHBH') =>
+    simulate(level, { ...defaults, disc: bag.findIndex((d) => d.name === name), pitch: 10, style }).points;
+  const backhand = flight(mold);
+  const finish = backhand.at(-1).x;
+  expect(Math.abs(backhand.find((p) => p.z >= 25).x)).toBeLessThan(1);
+  expect(finish).toBeLessThan(flight(neutral).at(-1).x - 8);
+  // Compare at the same instant before small terrain ripples affect landing time.
+  const forehand = flight(mold, 'RHFH');
+  const airborne = Math.min(backhand.length, forehand.length) - 2;
+  expect(forehand[airborne].x).toBeCloseTo(-backhand[airborne].x);
+});
+
 test('putting automatically selects a straight stroke on every green', () => {
   for (const h of holes) {
     expect(putting(h, { x: h.x, z: h.z + 19 })).toBe(false);
