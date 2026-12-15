@@ -177,22 +177,24 @@ export function progress(index, history) {
   const passed = holed && count === steps.length && history.length <= limit;
   return { steps, count, passed, over: holed || history.length >= limit, limit };
 }
-// Keep existing scores when renaming quests to challenges.
+// Holes unlock in order, so only the number completed needs to be stored.
 export const saveKey = 'alpine-disc-golf.quests.v1';
-export function loadBest() {
-  const best = [];
+export function loadCompleted() {
   try {
     const data = JSON.parse(localStorage.getItem(saveKey));
-    if (Array.isArray(data))
-      for (const h of holes) {
-        // A saved par on the former par-5 Serpentine Pass still unlocks the next hole.
-        const saved = data[h.id];
-        const n = h.id === 4 && saved === 5 ? h.par : saved;
-        if (!Number.isInteger(n) || n < challenges[h.id].length || n > h.par) break;
-        best.push(n);
-      }
+    if (Number.isInteger(data) && data >= 0 && data <= holes.length) return data;
+    if (!Array.isArray(data)) return 0;
+
+    // Older saves held one throw count per hole. Hole 5 used to be a par 5.
+    let completed = 0;
+    for (const h of holes) {
+      const n = data[h.id];
+      const limit = h.id === 4 ? 5 : h.par;
+      if (!Number.isInteger(n) || n < challenges[h.id].length || n > limit) break;
+      completed++;
+    }
+    return completed;
   } catch {
-    /* Play in memory if browser storage is unavailable. */
+    return 0;
   }
-  return best;
 }

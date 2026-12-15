@@ -107,10 +107,6 @@
     normal 30px Georgia,
     serif;
 }
-.hole-label b {
-  font-size: 14px;
-  color: var(--sage);
-}
 .tools,
 .hands,
 .guides,
@@ -450,7 +446,6 @@
   }
 }
 @media (max-width: 390px) {
-  .hole-label b,
   .guides > button[title^='Recenter'] {
     display: none;
   }

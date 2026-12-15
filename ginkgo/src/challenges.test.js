@@ -2,7 +2,7 @@
 import { createPhysics, loadPhysics } from './physics';
 import { groundMesh } from './landscape';
 import { bag, center, distance, holes, simulate, stance, tee, width } from './course';
-import { progress, matches, challenges, loadBest, saveKey, teeDisc } from './challenges';
+import { progress, matches, challenges, loadCompleted, saveKey, teeDisc } from './challenges';
 
 beforeAll(async () => {
   await loadPhysics();
@@ -182,14 +182,21 @@ test('a weak hyzer that never flips cannot earn the flip', () => {
     false,
   );
 });
-test('only consecutive valid scores unlock holes', () => {
-  global.localStorage = { getItem: (key) => (key === saveKey ? '[2,4,8,3]' : null) };
-  expect(loadBest()).toEqual([2, 4]);
-  global.localStorage.getItem = () => '[3,4,3,4,5,3]';
-  expect(loadBest()).toEqual([3, 4, 3, 4, 4, 3]);
-  global.localStorage.getItem = () => 'oops';
-  expect(loadBest()).toEqual([]);
-  delete global.localStorage;
+test.each([
+  ['[2,4,8,3]', 2],
+  ['[3,4,3,4,5,3]', 6],
+  ['4', 4],
+  ['9', 9],
+  ['10', 0],
+  ['-1', 0],
+  ['oops', 0],
+])('loads completed holes from %s', (saved, expected) => {
+  global.localStorage = { getItem: (key) => (key === saveKey ? saved : null) };
+  try {
+    expect(loadCompleted()).toBe(expected);
+  } finally {
+    delete global.localStorage;
+  }
 });
 
 test.each([

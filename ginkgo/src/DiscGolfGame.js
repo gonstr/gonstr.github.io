@@ -13,7 +13,7 @@ import {
   putting,
   clamp,
 } from './course';
-import { matches, progress, saveKey, loadBest, teeDisc } from './challenges';
+import { matches, progress, saveKey, loadCompleted, teeDisc } from './challenges';
 import { loadPhysics } from './physics';
 import { woodsAudio } from './woodsAudio';
 import { createFairway } from './fairway';
@@ -187,7 +187,7 @@ function PuttMeter({ horizontal, reading }) {
 
 const fresh = () => holes.map(() => []);
 function signed(n) {
-  return n > 0 ? '+' + n : n === 0 ? 'E' : String(n);
+  return n > 0 ? '+' + n : String(n);
 }
 export default function DiscGolfGame({ onClose }) {
   const host = useRef(),
@@ -205,9 +205,9 @@ export default function DiscGolfGame({ onClose }) {
   const [panel, setPanel] = useState('');
   const [showMap, setShowMap] = useState(true);
   const [landed, setLanded] = useState(null);
-  const [best, setBest] = useState(loadBest);
+  const [completed, setCompleted] = useState(loadCompleted);
   const [unsaved, setUnsaved] = useState(false);
-  const [number, setNumber] = useState(() => Math.min(best.length, holes.length - 1));
+  const [number, setNumber] = useState(() => Math.min(completed, holes.length - 1));
   const [round, setRound] = useState(fresh);
   const [settings, setSettings] = useState(() => ({ ...stance(holes[number], tee), disc: teeDisc(number) }));
   // Remember each hole's bag selection separately from the automatic putter.
@@ -232,22 +232,21 @@ export default function DiscGolfGame({ onClose }) {
   }, [earned]);
   const lastMiss = useMemo(() => last && step?.feedback?.(last), [step, last]);
   useEffect(() => {
-    if (!passed || best[number] <= history.length) return;
-    const next = best.slice();
-    next[number] = history.length;
-    setBest(next);
+    if (passed && number === completed) setCompleted(number + 1);
+  }, [passed, number, completed]);
+  useEffect(() => {
+    if (!completed) return;
     try {
-      localStorage.setItem(saveKey, JSON.stringify(next));
+      // Replace legacy throw counts without rolling back progress from another tab.
+      if (completed >= loadCompleted()) localStorage.setItem(saveKey, String(completed));
       setUnsaved(false);
     } catch {
       setUnsaved(true);
     }
-  }, [passed, best, number, history.length]);
+  }, [completed]);
   const ready = loaded && phase === 'ready' && !done && !error && !panel;
   const putt = putting(hole, lie);
   const shot = useMemo(() => simulate(hole, settings, lie), [hole, lie, settings]);
-  const completed = best.length;
-  const score = best.reduce((total, n, i) => total + n - holes[i].par, 0);
   const { lean, power, style, disc, aim, pitch } = settings;
   const angle = style === 'RHBH' ? lean : -lean;
   const update = (patch) => setSettings((s) => ({ ...s, ...patch }));
@@ -329,7 +328,7 @@ export default function DiscGolfGame({ onClose }) {
     }
   }
   function select(i, reset = false) {
-    if (i > best.length) return;
+    if (i > completed) return;
     cancel();
     if (reset) setRound(round.map((a, j) => (i === j ? [] : a)));
     const nextLie = reset ? tee : round[i].at(-1)?.end || tee;
@@ -600,7 +599,7 @@ export default function DiscGolfGame({ onClose }) {
               className="hole-label"
               disabled={busy}
               onClick={() => toggle('course')}
-              title="Scorecard · H"
+              title="Holes · H"
             >
               <strong>{String(number + 1).padStart(2, '0')}</strong>
               <span>
@@ -610,7 +609,6 @@ export default function DiscGolfGame({ onClose }) {
                   {done ? (passed ? 'Finished' : 'Retry') : 'Shot ' + (history.length + 1)}
                 </small>
               </span>
-              <b>{signed(score)}</b>
             </button>
             <div className="tools">
               {!done && (
@@ -810,8 +808,7 @@ export default function DiscGolfGame({ onClose }) {
           {done && !panel && (
             <section className={number === holes.length - 1 ? 'summary homecoming' : 'summary'}>
               <small>
-                {history.length} {history.length === 1 ? 'throw' : 'throws'} · Par {hole.par} ·{' '}
-                {signed(history.length - hole.par)}
+                {history.length} / {limit} throws
               </small>
               <h2>
                 {passed
@@ -849,11 +846,11 @@ export default function DiscGolfGame({ onClose }) {
           <section
             className={panel === 'challenges' ? 'inventory journal' : 'inventory'}
             role="dialog"
-            aria-label={panel === 'bag' ? 'Disc bag' : panel === 'challenges' ? 'Challenges' : 'Scorecard'}
+            aria-label={panel === 'bag' ? 'Disc bag' : panel === 'challenges' ? 'Challenges' : 'Holes'}
             onClick={(e) => e.stopPropagation()}
           >
             <div className="panel-head">
-              <h2>{panel === 'bag' ? 'Your bag' : panel === 'challenges' ? 'Challenges' : 'Scorecard'}</h2>
+              <h2>{panel === 'bag' ? 'Your bag' : panel === 'challenges' ? 'Challenges' : 'Holes'}</h2>
               <button title="Close panel" onClick={() => toggle(panel)}>
                 <Icon name="close" />
               </button>
@@ -882,7 +879,7 @@ export default function DiscGolfGame({ onClose }) {
                     </small>
                   )}
                 </div>
-                <button onClick={() => toggle('course')}>Scorecard</button>
+                <button onClick={() => toggle('course')}>Holes</button>
                 <button onClick={restartHole}>
                   <kbd>R</kbd> Restart hole
                 </button>
@@ -920,7 +917,7 @@ export default function DiscGolfGame({ onClose }) {
             ) : (
               <>
                 <p>
-                  {completed} / {holes.length} mastered · Best score {signed(score)}
+                  {completed} / {holes.length} holes completed
                 </p>
                 <div className="holes">
                   {holes.map((h, i) => (
@@ -937,7 +934,7 @@ export default function DiscGolfGame({ onClose }) {
                           Par {h.par} · {Math.round(h.length)} m · {signed(h.elevation.at(-1))} m
                         </small>
                       </span>
-                      <em>{best[i] ? '✓ ' + best[i] : i > completed ? 'Locked' : '–'}</em>
+                      <em>{i < completed ? '✓' : i > completed ? 'Locked' : '–'}</em>
                     </button>
                   ))}
                 </div>
