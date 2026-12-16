@@ -196,3 +196,24 @@ test('a low branch triggers relief but an overhead branch leaves the putt unchan
   expect(play(h, shot, lie).shot.result).toBe('Chains!');
   expect(stance({ ...h, branches: [{ ...branch, y: branch.y + 3 }] }, lie).straddle).toBeUndefined();
 });
+
+test.each([0, -0.25, -0.55])('a missed long putt settles near the green on grade %s', (grade) => {
+  const h = { ...empty, x: 0, z: 20, elevation: [0, 0, 0] };
+  const terrain = new PlaneGeometry(32, 80, 16, 80);
+  terrain.rotateX(-Math.PI / 2);
+  terrain.translate(0, 0, -h.z);
+  const p = terrain.attributes.position;
+  for (let i = 0; i < p.count; i++) p.setY(i, grade * Math.max(0, -p.getZ(i) - h.z));
+  try {
+    for (const meters of [10, 18]) {
+      const lie = { x: 0, z: h.z - meters };
+      const wide = aimPutt(h, lie, 1.1, 0.52);
+      const { shot, contacts } = play(h, wide, lie, (world) => world.terrain(terrain));
+      expect(contacts).toContain('grass');
+      expect(shot.end.z).toBeGreaterThan(h.z);
+      expect(distance(shot.end, h)).toBeLessThan(grade === 0 ? 8 : 15);
+    }
+  } finally {
+    terrain.dispose();
+  }
+});

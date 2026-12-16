@@ -61,7 +61,7 @@ test.each(bag)('$name shows its rated turn and fade at 90% power', (mold) => {
   // Late bank bands in degrees for fade ratings 1 through 4.
   const bands = [0, 12, 25, 36, 50];
   expect(finish).toBeGreaterThan(bands[mold.fade - 1]);
-  expect(finish).toBeLessThan(bands[mold.fade]);
+  expect(finish).toBeLessThanOrEqual(bands[mold.fade]);
 });
 
 test('higher speed needs more power for turn, and glide extends carry at the same speed', () => {

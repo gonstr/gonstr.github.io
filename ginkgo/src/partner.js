@@ -125,10 +125,10 @@ const routes = {
   4: [[3, 'RHBH', 0, 10, 75]],
   5: [[0, 'RHFH', 0, 0, 70]],
   6: [[7, 'RHFH', 0, 6, 75]],
-  9: [[3, 'RHFH', 0, -3, 75]],
+  9: [[3, 'RHFH', 0, -3, 90]],
   10: [[7, 'RHBH', 0.5, 4, 80]],
   11: [[3, 'RHFH', 0, 1, 75]],
-  12: [[2, 'RHFH', 2, 6, 80]],
+  12: [[2, 'RHFH', 0, 6, 80]],
   13: [[7, 'RHBH', 0, 8, 70]],
   14: [
     [4, 'RHFH', 2.5, 1, 95],
@@ -152,12 +152,33 @@ export function chooseThrow(h, partner, random = Math.random, rethrowHole) {
   const scatter = () => random() + random() - 1;
   const d = distance(h, lie);
   if (base.style === 'PUTT') {
-    const error = Math.min(1.2, d / 10);
+    // Leave tap-ins alone. Longer attempts vary in both line and height.
+    const error = Math.min(1.85, d / 10 + Math.max(0, d - 5) * 0.085);
     return aimPutt(h, lie, scatter() * error, scatter() * error * 0.65);
+  }
+  // Vary the release, leaving the actual trees and terrain to decide the miss.
+  function release(plan) {
+    const loose = random() < 0.32;
+    return {
+      ...plan,
+      aim: plan.aim + scatter() * (loose ? 7 : 4),
+      pitch: plan.pitch + scatter() * (loose ? 5 : 2.5),
+      power: Math.min(99, plan.power + scatter() * (loose ? 16 : 8)),
+      lean: plan.lean + scatter() * (loose ? 10 : 4),
+    };
   }
   if (matchFor(h.n) === david && !partner.throws) {
     // Send Aurora over the right canopy and let it sweep back onto the green.
-    if (h.n === '3') return { ...base, disc: 8, style: 'RHBH', lean: -23, aim: 28, pitch: 40, power: 100 };
+    if (h.n === '3')
+      return {
+        ...base,
+        disc: 8,
+        style: 'RHBH',
+        lean: -23 + scatter() * 3,
+        aim: 25 + scatter() * 5,
+        pitch: 38 + scatter() * 2,
+        power: 100,
+      };
     // Rehearsed forehand putter lines. These still fly through the physics world.
     if (h.n === '5')
       return { ...base, disc: 0, style: 'RHFH', lean: 0, aim: -2.2, pitch: 9.17578125, power: 65 };
@@ -171,17 +192,8 @@ export function chooseThrow(h, partner, random = Math.random, rethrowHole) {
       const offset = h.n === '4' ? 12.5 : 19;
       return { ...base, trick: true, disc, style, aim: base.aim + offset, pitch: base.pitch + pitch, power };
     }
-    return { ...base, disc, style, aim: base.aim + aim + scatter() * 0.35, pitch: base.pitch + pitch, power };
+    return release({ ...base, disc, style, aim: base.aim + aim, pitch: base.pitch + pitch, power });
   }
-  // Most releases are close to plan. Occasionally a late or early release
-  // widens the spread. Let the actual trees and terrain decide the outcome.
-  const spread = random() < 0.18 ? 2.8 : 1;
-  const release = (plan) => ({
-    ...plan,
-    aim: plan.aim + scatter() * 2.4 * spread,
-    pitch: plan.pitch + scatter() * 1.4 * spread,
-    power: Math.min(99, plan.power + scatter() * 5 * spread),
-  });
   const route = routes[h.n]?.[partner.throws];
   if (route && (!partner.throws || (d > 42 && d < 87))) {
     const [disc, style, aim, pitch, power] = route;

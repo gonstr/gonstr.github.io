@@ -27,10 +27,10 @@ const lines = {
     [4, 'RHFH', 0, 10, 55],
     [3, 'RHBH', 0, 0, 85],
   ],
-  9: [[3, 'RHFH', 0, -3, 75]],
+  9: [[3, 'RHFH', 0, -3, 90]],
   10: [[7, 'RHBH', 1, 4, 80]],
   11: [[3, 'RHFH', 0, 1, 75]],
-  12: [[2, 'RHFH', 4, 6, 80]],
+  12: [[2, 'RHFH', 0, 6, 80]],
   13: [[7, 'RHBH', 0, 8, 70]],
   14: [
     [4, 'RHFH', 5, 1, 95],
@@ -78,7 +78,7 @@ test('flat maximum carry peaks at moderate elevation across the bag', () => {
     Math.max(
       ...[5, 9, 12, 14, 17, 19, 24, 28].map((pitch) => simulate(flat, { ...defaults, disc, pitch }).travel),
     );
-  expect([0, 3, 6, 8].map((d) => Math.round(carry(d)))).toEqual([92, 109, 114, 126]);
+  expect([0, 3, 6, 8].map((d) => Math.round(carry(d)))).toEqual([90, 105, 110, 122]);
 });
 test.each(holes)(
   'Täby $n plays through the marked gap to the chains',

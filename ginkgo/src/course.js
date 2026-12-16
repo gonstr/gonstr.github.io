@@ -130,29 +130,30 @@ export const holes = [
   // Horizontal offsets and heights in metres, sampled evenly along each hole.
   course(0, 'Juniper Run', 3, 82, [0, 0], [0, -1, -4, -5], 11),
   course(1, 'Birch Ridge', 4, 290, [0, 3, 1, -14, -41, -56, -60], [0, 2, 4, 5, 9, 14, 19], 17),
-  course(2, 'The Overlook', 3, 109, [0, 3, 16, 35, 40], [0, -7, -17, -22], 17),
+  course(2, 'The Overlook', 3, 101, [0, 3, 16, 35, 40], [0, -7, -17, -22], 17, 109),
   course(3, 'Twin Pines', 4, 184, [0, 0], [0, -6, -11, -5, 3], 10),
   course(
     4,
     'Serpentine Pass',
     4,
-    260,
+    254,
     [0, 2, 9, 19, 28, 36, 36, 22, -6, -35],
     [0, 0, -1, -1, -1, -1, -2, -3, -4, -3],
     14,
     270,
   ),
   course(5, 'Granite Steps', 3, 87, [0, 0, -5, -16, -32], [0, 3, 7, 9], 13),
-  course(6, 'Sunset Descent', 4, 193, [0, -2, -37, -56, -41], [0, -12, -18, -19, -27], 16),
+  course(6, 'Sunset Descent', 4, 184, [0, -2, -37, -56, -41], [0, -12, -18, -19, -27], 16, 193),
   course(7, 'Hidden Shelf', 3, 104, [0, 4, 15, 32, 40], [0, 4, 3, -3, -5], 14),
   course(
     8,
     'Homeward',
     5,
-    414,
+    406,
     [0, 9, 5, -17, -44, -49, -36, -29, -25, -8, 15, 25, 26],
     [0, 0, 1, 0, -2, -2, -1, 2, 4, 3, 2, 5, 9],
     13,
+    414,
   ),
 ];
 function drivePitch(h, lie) {
@@ -304,6 +305,8 @@ export function launch(h, s, lie) {
   const yaw = (s.aim * Math.PI) / 180,
     pitch = (s.pitch * Math.PI) / 180;
   const rate = !putt && s.power === 100 ? 1 + perfectBonus / 100 : s.power / 100;
+  // Softer putts shed the same fraction of speed over a shorter carry.
+  const carry = Math.max(2.52, 0.28 * s.power);
   const speed = putt ? 4 + rate * 18 : 4 + rate * (20 + mold.speed * 0.62);
   const dx = Math.sin(yaw),
     dz = Math.cos(yaw);
@@ -323,11 +326,25 @@ export function launch(h, s, lie) {
       z: dz * speed * Math.cos(pitch),
       y: speed * Math.sin(pitch),
     },
-    puttDrop: 1.57 * (speed / Math.max(2.52, 0.28 * s.power)) ** 2,
+    puttDrag: 0.59 / Math.max(6, carry),
+    puttDrop: 1.57 * (speed / carry) ** 2,
   };
 }
 export function air(f, v, t) {
-  if (f.putt) return { x: 0, y: 9.81 - f.puttDrop, z: 0, bank: 0 };
+  if (f.putt) {
+    // Drag slows all axes together. Scale the drop with speed squared to
+    // preserve the aimed arc, then shed lift as the slow putter stalls.
+    const horizontal = Math.hypot(v.x, v.z);
+    const ratio = horizontal / Math.hypot(f.velocity.x, f.velocity.z);
+    const drag = f.puttDrag * horizontal;
+    const lift = clamp((ratio - 0.42) / 0.18, 0, 1);
+    return {
+      x: -drag * v.x,
+      y: lift * (9.81 - f.puttDrop * ratio ** 2) - drag * v.y,
+      z: -drag * v.z,
+      bank: 0,
+    };
+  }
   const { speed, glide, turn, fade } = f.mold;
   const horizontal = Math.hypot(v.x, v.z);
   const cruise = 11 + speed * 1.16;
@@ -347,7 +364,10 @@ export function air(f, v, t) {
   // the launch heading would keep accelerating the disc as it turns.
   const tilt = (bank * Math.PI) / 180;
   const turnRate = (9.4 * Math.sin(tilt) * Math.min(1, horizontal / 19)) / Math.max(19, horizontal);
-  const drag = (0.0065 + f.climbDrag * clamp(v.y / 3, 0, 1)) * horizontal;
+  // As the disc sinks, the steeper airflow against its underside brakes
+  // forward motion, especially on long downhill glides.
+  const sink = clamp((-v.y - 1.85) / 4, 0, 1);
+  const drag = (0.0065 + f.climbDrag * clamp(v.y / 3, 0, 1)) * horizontal + 0.16 * sink;
   const lift = clamp(
     8.7 +
       (glide - 4) * 0.24 +

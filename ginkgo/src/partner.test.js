@@ -185,3 +185,28 @@ test('David varies his excuses and only blames a tree after hitting one', () => 
   expect(line(undefined, 0.8)).not.toContain('tree');
   expect(line(undefined, 0)).not.toEqual(line(undefined, 0.99));
 });
+
+test.each(['4', '14'])('partner putting on %s gets less accurate beyond five metres', (n) => {
+  const hole = { n, x: 0, z: 20, trees: [], branches: [], height: () => 0 };
+  const miss = (meters) => {
+    const partner = { last: { end: { x: 0, z: 20 - meters } }, throws: 1 };
+    const plan = chooseThrow(hole, partner, () => 0.75);
+    const centered = chooseThrow(hole, partner, () => 0.5);
+    return { line: plan.aim - centered.aim, height: plan.pitch - centered.pitch };
+  };
+  expect(miss(5).line).toBeCloseTo(0.9);
+  expect(miss(12).line).toBeGreaterThan(3);
+  expect(miss(12).height).toBeGreaterThan(2);
+});
+
+test.each(['4', '9'])('a loose release on %s can miss in either direction and lose power', (n) => {
+  const h = { n, x: 0, z: 80, layoutZ: 80, line: [0, 0], height: () => 0 };
+  const plan = (roll) => {
+    const values = [0.1, roll, roll];
+    return chooseThrow(h, partnerRound(), () => values.shift() ?? 0.1);
+  };
+  const clean = chooseThrow(h, partnerRound(), () => 0.5);
+  expect(plan(0.1).aim).toBeLessThan(clean.aim - 5);
+  expect(plan(0.9).aim).toBeGreaterThan(clean.aim + 5);
+  expect(plan(0.1).power).toBeLessThan(clean.power - 10);
+});
