@@ -1,3 +1,4 @@
+import { trailLog } from './pairMoments';
 import { together } from './together';
 import { schoolyard } from './schoolyard';
 import { practice } from './practice';
@@ -127,6 +128,7 @@ export function createFairway(host, pin, hole, finish, onSettled) {
   const sightline = new T.Plane();
   renderer.localClippingEnabled = !!hole.height;
   const breeze = landscape(scene, hole, physics, sightline);
+  trailLog(scene, hole);
   function teePad(parent, depth) {
     add(parent, box, 0x776148, 0, 0.05 - depth / 2, 1, 2.35, depth, 4.35);
     add(parent, box, hole.height ? 0x42744c : 0x9a895b, 0, 0.05, 1, 2.28, 0.012, 4.24);

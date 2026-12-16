@@ -52,7 +52,22 @@ export function hairFlower(player) {
   return flower;
 }
 
-function log(parent) {
+function logPosition(h) {
+  const x = h.x + (h.n === '14' ? 30 : 4);
+  const z = h.z + (h.n === '14' ? -10 : 7);
+  return v(x, ground(h, x, z), -z);
+}
+
+export function trailLog(scene, h) {
+  if (h.n !== '14' && h.n !== '15') return;
+  const parent = group(scene);
+  parent.name = 'trailLog';
+  parent.position.copy(logPosition(h));
+  if (h.n === '14') {
+    const { x, z } = parent.position;
+    const { dx, dz } = h.district.road(x, -z, 5);
+    parent.rotation.y = Math.atan2(dz, dx);
+  }
   const bark = 0x633d28;
   mesh(parent, new T.CylinderGeometry(0.285, 0.305, 3.2, 16), bark, 0, 0.26, 0.06).rotation.z = pi / 2;
   for (const sign of [-1, 1]) {
@@ -125,12 +140,11 @@ export function moments(scene, h, her, tom, heart, flower) {
   function prepare(event) {
     hide();
     const { kind, origin, disc } = event;
-    const base = stage(h, origin);
+    const base = kind === 'rest' ? logPosition(h) : stage(h, origin);
     props.position.copy(base);
     if (!assets.has(kind)) {
       const root = group(props);
       const asset = { root };
-      if (kind === 'rest') log(root);
       if (kind === 'exchange') {
         asset.disc = mesh(root, new T.CylinderGeometry(0.107, 0.109, 0.02, 36), 0xffffff, 0, 0, 0);
         mesh(asset.disc, new T.CylinderGeometry(0.046, 0.046, 0.001, 32), 0xffedcc, 0, 0.011, 0);

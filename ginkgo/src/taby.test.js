@@ -1,6 +1,7 @@
 /** @jest-environment node */
 import fs from 'fs';
-import { Group } from 'three';
+import { Group, Vector3 } from 'three';
+import { trailLog } from './pairMoments';
 import { chooseThrow, partnerRound, holed } from './partner';
 import { schoolyard } from './schoolyard';
 import { buildTaby, surface } from './taby';
@@ -276,3 +277,20 @@ test('Tom can miss a wooded line and recover from the resulting lie', () => {
     mesh.dispose();
   }
 }, 30000);
+
+test.each(['14', '15'])('the log on %s sits beyond the path even without a partner', (n) => {
+  const h = holes.find((hole) => hole.n === n);
+  const scene = new Group();
+  trailLog(scene, h);
+  const log = scene.getObjectByName('trailLog');
+  expect(log.visible).toBe(true);
+  for (const offset of [-1.6, 0, 1.6]) {
+    const { x, y, z } = log.localToWorld(new Vector3(offset, 0, 0));
+    expect(h.district.road(x, -z, 0.5)).toBeNull();
+    expect(Math.abs(y - ground(h, x, -z))).toBeLessThan(0.1);
+    const crossesPath = Array.from({ length: 100 }, (_, i) => i / 100).some((t) =>
+      h.district.road(h.x + t * (x - h.x), h.z + t * (-z - h.z)),
+    );
+    expect(crossesPath).toBe(true);
+  }
+});

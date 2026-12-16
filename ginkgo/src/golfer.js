@@ -220,12 +220,15 @@ export function createGolfer(scene, group, outfit = 'player') {
   part(head, skin, 0, 0, 0, 0.127, 0.151, 0.137);
   part(head, skin, 0, -0.054, -0.026, 0.11, 0.111, 0.12);
   part(head, skin, 0, -0.043, -0.146, 0.015, 0.018, 0.019);
+  // Follow the chin surface so the smile stays on the face in profile.
+  const corner = practice ? V(0.032, -0.098, -0.133) : V(0.03, -0.087, -0.139);
   const smile = new T.QuadraticBezierCurve3(
-    V(-0.03, -0.087, -0.139),
-    V(0, -0.106, -0.14),
-    V(0.03, -0.087, -0.139),
+    V(-corner.x, corner.y, corner.z),
+    practice ? V(0, -0.118, partner ? -0.134 : -0.142) : V(0, -0.106, -0.14),
+    corner,
   );
-  part(head, 0x994735, 0, 0, 0, 1, 1, 1, new T.TubeGeometry(smile, 10, 0.004, 6));
+  const mouth = new T.TubeGeometry(smile, 12, practice ? 0.005 : 0.004, 6);
+  part(head, practice ? 0x602c24 : 0x994735, 0, 0, 0, 1, 1, 1, mouth);
   const tail = joint(head, 'ponytail', 0, -0.061, 0.164);
   if (practice) {
     part(head, partner ? 0x252622 : 0x1e2e55, 0, 0.105, 0.01, 0.15, 0.163, 0.159);
@@ -243,7 +246,7 @@ export function createGolfer(scene, group, outfit = 'player') {
         ]);
       }
     } else {
-      part(head, 0x654738, 0, -0.106, -0.045, 0.098, 0.066, 0.102);
+      part(head, 0x654738, 0, -0.117, -0.037, 0.094, 0.057, 0.098);
       part(head, ink, 0, -0.012, -0.148, 0.047, 0.009, 0.009);
     }
     for (const side of [-1, 1]) {
