@@ -230,13 +230,32 @@ export function createGolfer(scene, group, outfit = 'player') {
   if (practice) {
     part(head, partner ? 0x252622 : 0x1e2e55, 0, 0.105, 0.01, 0.15, 0.163, 0.159);
     part(head, partner ? 0x34352d : 0x253760, 0, 0.07, 0.008, 0.157, 0.066, 0.168, band);
-    part(head, 0x654738, 0, -0.106, -0.045, 0.098, 0.066, 0.102);
-    part(head, ink, 0, -0.012, -0.148, 0.047, 0.009, 0.009);
+    if (partner) {
+      // Short blond hair under the cuff, sweeping out at the nape.
+      part(head, 0xc09450, 0, -0.006, 0.069, 0.134, 0.087, 0.088);
+      for (let i = -3; i <= 3; i++) {
+        const x = i * 0.035;
+        const z = 0.14 - 4 * x * x;
+        lock(head, i % 2 ? 0xe7bf74 : 0xf4d48a, 0.027, [
+          [x, 0.046, z],
+          [x, -0.029, z + 0.004],
+          [x * 1.13 + 0.012, -0.102 + Math.abs(x) * 0.27, z + 0.024],
+        ]);
+      }
+    } else {
+      part(head, 0x654738, 0, -0.106, -0.045, 0.098, 0.066, 0.102);
+      part(head, ink, 0, -0.012, -0.148, 0.047, 0.009, 0.009);
+    }
     for (const side of [-1, 1]) {
       part(head, skin, 0.122 * side, -0.026, 0, 0.023, 0.034, 0.02);
       if (partner) {
         part(head, ink, 0.053 * side, -0.021, -0.126, 0.012, 0.02, 0.009);
-        part(head, hair, 0.053 * side, 0.008, -0.125, 0.03, 0.006, 0.009);
+        lock(head, 0xe7bf74, 0.022, [
+          [0.126 * side, 0.047, -0.046],
+          [0.128 * side, 0.007, -0.049],
+          [0.116 * side, -0.047, -0.054],
+        ]);
+        part(head, 0xa8793f, 0.053 * side, 0.008, -0.125, 0.03, 0.006, 0.009);
         continue;
       }
       part(head, ink, 0.062 * side, -0.019, -0.131, 0.061, 0.041, 0.023).rotation.y = -side * 0.31;

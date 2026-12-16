@@ -577,12 +577,23 @@ function Round({ onClose, saved, panel, setPanel, taby, terrainError, setTerrain
       const plan = chooseThrow(hole, partner, Math.random, rethrowHole);
       const game = engine.current;
       game.configure(plan, simulate(hole, plan, otherLie), false, otherLie, true);
-      game.charging(0.72);
-      const launchTimer = setTimeout(() => {
+      // Let the first frame on the new lie render before timing the wind-up.
+      game.charging(0);
+      let readyAt;
+      let frame;
+      function prepare(now) {
+        readyAt ??= now + 1250;
+        const t = Math.max(0, Math.min(1, (now - readyAt) / 550));
+        game.charging(0.72 * t * t * (3 - 2 * t));
+        if (t < 1) {
+          frame = requestAnimationFrame(prepare);
+          return;
+        }
         game.launch((event) => audio.current?.play(event));
         setPhase('flight');
-      }, 900);
-      return () => clearTimeout(launchTimer);
+      }
+      frame = requestAnimationFrame(prepare);
+      return () => cancelAnimationFrame(frame);
     } else if (!computer && (phase === 'ready' || phase === 'charge')) {
       engine.current.configure(settings, shot, preview && !done, lie, false, !!partner);
       engine.current.charging(phase === 'charge' ? power / 100 : 0);

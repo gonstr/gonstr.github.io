@@ -184,7 +184,8 @@ test('David joins Anna and Tom only for the closing walk', () => {
   draw(2100);
   const groupWalk = walkers();
   expect(groupWalk).toHaveLength(3);
-  expect(groupWalk.map((w) => w.position.x).sort((a, b) => a - b)).toEqual([-0.97, 0, 0.97]);
+  const positions = groupWalk.map((w) => w.position.x).sort((a, b) => a - b);
+  positions.forEach((x, i) => expect(x).toBeCloseTo((i - 1) * 0.97, 6));
   expect(draw(9500)).toBe(true);
   const fixed = camera.position.clone();
   const before = pose.root.position.clone();
