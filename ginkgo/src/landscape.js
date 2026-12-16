@@ -1,3 +1,5 @@
+import { districtScene } from './erikslundScene';
+import { floorColor, forestFloor, woodland } from './tabyLandscape';
 import * as T from 'three';
 import { center, ground, width, randomStream, clamp } from './course';
 
@@ -31,12 +33,14 @@ function noise(x, z) {
 export function groundMesh(h) {
   // Keep terrain past both ends of long holes, including the final bench.
   const length = Math.max(530, h.z + 160);
-  const mesh = new T.PlaneGeometry(420, length, 280, Math.ceil(length / 1.5));
+  const mesh = h.height
+    ? new T.PlaneGeometry(400, 440, 400, 440)
+    : new T.PlaneGeometry(420, length, 280, Math.ceil(length / 1.5));
   mesh.rotateX(-Math.PI / 2);
   const p = mesh.attributes.position;
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i);
-    const z = -p.getZ(i) + h.z / 2;
+    const z = -p.getZ(i) + (h.height ? Math.round(h.z / 2) : h.z / 2);
     p.setXYZ(i, x, ground(h, x, z), -z);
   }
   return mesh;
@@ -63,6 +67,10 @@ function terrain(scene, h, rand, physics) {
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i),
       z = -p.getZ(i);
+    if (h.height) {
+      colors.push(...floorColor(h, x, z, noise).toArray());
+      continue;
+    }
     const d = Math.abs(x - center(h, z));
     const rough = clamp((d - width(h, z) + 4 + noise(x / 4, z / 4) * 3) / 4, 0, 1);
     const mix = noise(x / 13, z / 10) * 0.39 + noise(x / 2, z / 2) * 0.17;
@@ -83,6 +91,7 @@ function terrain(scene, h, rand, physics) {
   scene.add(land);
   physics.terrain(mesh);
 
+  if (h.height) return;
   // Fractal alpine skyline, with exposed stone and snow accumulating on high slopes.
   const ridges = new T.PlaneGeometry(1, 1, 520, 48);
   const pos = ridges.attributes.position,
@@ -114,7 +123,7 @@ function terrain(scene, h, rand, physics) {
   );
 }
 
-export function landscape(scene, h, physics) {
+export function landscape(scene, h, physics, sightline) {
   const rand = randomStream(1678 + h.id);
   terrain(scene, h, rand, physics);
   const dummy = new T.Object3D();
@@ -133,6 +142,29 @@ export function landscape(scene, h, physics) {
     scene.add(batch);
     return batch;
   }
+  const grass = [],
+    blooms = [];
+  if (h.height) {
+    // Only remove foreground occluders. The actual obstacles and shadows stay put.
+    woodland(
+      h,
+      (geo, mat, ...args) => {
+        mat.clippingPlanes = [sightline];
+        return instances(geo, mat, ...args);
+      },
+      paint,
+      rand,
+      noise,
+    );
+    forestFloor(h, rand, grass, blooms);
+    districtScene(scene, h, instances, paint);
+  } else {
+    alpineForest(h, physics, rand, instances, grass, blooms);
+  }
+  return undergrowth(scene, h, rand, instances, grass, blooms);
+}
+
+function alpineForest(h, physics, rand, instances, grass, blooms) {
   // Tapered trunks with fluted roots. All trees share the same sculpted mesh.
   const bark = paint(256, 512, (ctx, w, h) => {
     ctx.fillStyle = '#95876b';
@@ -267,9 +299,7 @@ export function landscape(scene, h, physics) {
     },
   );
   const clearing = (x, z) => h.id === 8 && Math.hypot(x - h.x - 12, z - h.z - 9.5) < 4.8;
-  const stones = [],
-    grass = [],
-    blooms = [];
+  const stones = [];
   for (let i = 0; i < 24000; i++) {
     const z = rand() * (h.z + 42) - 17;
     const off = (rand() - 0.5) * 43;
@@ -328,6 +358,8 @@ export function landscape(scene, h, physics) {
     grass.push(item);
     if (!short && meadow() < 0.025) blooms.push(item);
   }
+}
+function undergrowth(scene, h, rand, instances, grass, blooms) {
   const blades = [];
   for (let i = 0; i < 9; i++) {
     const x = rand() - 0.5,
@@ -367,7 +399,9 @@ export function landscape(scene, h, physics) {
       m.position.set(x, y - 0.025, -z);
       m.rotation.y = 0.65 * Math.sin(x * 0.53 + z * 0.22) + rand() * 0.87;
       m.scale.set(0.82, short ? 0.075 + rand() * 0.124 : 0.21 + rand() * 0.43, 0.8);
-      return new T.Color(short ? 0xbfe966 : 0xa6d649).multiplyScalar(0.69 + rand() * 0.48);
+      return new T.Color(
+        h.height ? (short ? 0xbaca56 : 0x729e3c) : short ? 0xbfe966 : 0xa6d649,
+      ).multiplyScalar(0.69 + rand() * 0.48);
     },
     false,
   );
@@ -410,7 +444,7 @@ export function landscape(scene, h, physics) {
       m.position.set(x, y + 0.3, -z);
       m.rotation.set(rand() * 0.97, rand(), rand() - 0.5);
       m.scale.setScalar(0.052 + rand() * 0.037);
-      return new T.Color([0xffb51b, 0xfffce2, 0x9ecaff][Math.floor(rand() * 3)]);
+      return new T.Color(h.island ? 0xffd42b : [0xffb51b, 0xfffce2, 0x9ecaff][Math.floor(rand() * 3)]);
     },
     false,
   );

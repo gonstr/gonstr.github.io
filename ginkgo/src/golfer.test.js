@@ -1,3 +1,5 @@
+import { together } from './together';
+import { practice, hillPractice } from './practice';
 import { Group, Vector3 } from 'three';
 import { createGolfer, RELEASE } from './golfer';
 
@@ -75,4 +77,123 @@ test.each([0.1, 0.3, 0.65, 1])('putt at %s charge dips, transfers weight and fin
   frame(RELEASE + 0.15);
   expect(grip.y).toBeGreaterThan(1.5);
   expect(joint('ankle-1').y).toBeGreaterThan(rear.y + 0.14);
+});
+
+test('the practice golfer misses, collects the putter and repeats only on Täby 2', () => {
+  const scene = new Group();
+  const group = (parent, x = 0, y = 0, z = 0) => {
+    const child = new Group();
+    child.position.set(x, y, z);
+    parent.add(child);
+    return child;
+  };
+  const hole = { x: 17, z: 52, height: () => 0 };
+  expect(practice(scene, group, hole)).toBeNull();
+  expect(practice(scene, group, { ...hole, n: '1' })).toBeNull();
+  expect(scene.children).toHaveLength(0);
+  const frame = practice(scene, group, { ...hole, n: '2' });
+  const golfer = scene.getObjectByName('Practice golfer');
+  const disc = scene.getObjectByName('Practice putter');
+  const pin = new Vector3(hole.x, 0, -hole.z);
+  frame(0);
+  const start = golfer.position.clone();
+  const firstGrip = disc.position.clone();
+  for (const t of [0, 10]) {
+    frame(t);
+    const feet = golfer.position.clone();
+    let gap = Infinity;
+    for (let i = 0; i <= 90; i++) {
+      frame(t + 1.65 + i / 60);
+      const p = disc.position.clone().setY(0);
+      gap = Math.min(gap, p.distanceTo(pin));
+    }
+    expect(gap).toBeGreaterThan(0.58);
+    expect(gap).toBeLessThan(1.2);
+    expect(disc.position.distanceTo(feet)).toBeGreaterThan(7);
+    expect(disc.position.y).toBeCloseTo(0.018);
+    const lie = disc.position.clone();
+    frame(t + 9.28);
+    expect(disc.position.distanceTo(lie)).toBeLessThan(0.001);
+    const grip = golfer.getObjectByName('wrist1').localToWorld(new Vector3(0, -0.094, 0));
+    expect(grip.distanceTo(lie)).toBeLessThan(0.13);
+    frame(t + 9.999);
+    expect(disc.position.y).toBeGreaterThan(1);
+  }
+  frame(20);
+  expect(golfer.position.distanceTo(start)).toBeLessThan(0.001);
+  expect(disc.position.distanceTo(firstGrip)).toBeLessThan(0.001);
+});
+
+test.each([-1, 1])('straddle %s keeps both feet down and releases at the flight origin', (side) => {
+  const { scene, pose } = rig();
+  const origin = new Vector3(),
+    hand = new Vector3();
+  const frame = (time) => {
+    pose(origin, 0, { style: 'PUTT', pitch: 4, straddle: { side } }, 1, 1, time, hand, 0.016);
+    return [-1, 1].map((s) => scene.getObjectByName('ankle' + s).getWorldPosition(new Vector3()));
+  };
+  const feet = frame(0);
+  expect(feet[0].distanceTo(feet[1])).toBeGreaterThan(0.8);
+  const planted = frame(RELEASE);
+  feet.forEach((foot, i) => expect(foot.distanceTo(planted[i])).toBeLessThan(0.025));
+  expect(hand.distanceTo(new Vector3(0, 1.36, 0))).toBeLessThan(0.02);
+});
+
+test('Tom eases into his wait and the next throw without snapping back', () => {
+  const { scene, pose } = rig();
+  const h = { x: 12, z: 0, height: () => 0, nextTee: { x: 1, y: 0.12, z: 6, yaw: -1.16 } };
+  const loop = hillPractice(scene, h, pose);
+  const joints = ['head', 'wrist1', 'ankle-1', 'pelvis'].map((name) => scene.getObjectByName(name));
+  const sample = (t) => {
+    loop.update(t, 1 / 60);
+    return joints.map((node) => node.getWorldPosition(new Vector3()));
+  };
+  for (const at of [0.18, 1.07, 3.08, 3.35, 4.35, 9, 9.18, 10.07]) {
+    const a = sample(at - 0.001),
+      b = sample(at + 0.001);
+    a.forEach((p, i) => expect(p.distanceTo(b[i])).toBeLessThan(0.02));
+  }
+});
+
+test('David joins Anna and Tom only for the closing walk', () => {
+  const { scene, pose } = rig();
+  const group = (parent) => {
+    const g = new Group();
+    parent.add(g);
+    return g;
+  };
+  const h = {
+    n: '18',
+    x: 0,
+    z: 35,
+    height: () => 0,
+    district: {
+      walkBack: [
+        [0, 0],
+        [0, 40],
+      ],
+    },
+  };
+  const pair = together(scene, group, h, pose);
+  const walkers = () => scene.children.filter((c) => c.visible && c.getObjectByName('pelvis'));
+  expect(walkers()).toHaveLength(2);
+  pair.begin('walk');
+  const start = performance.now();
+  const camera = { position: new Vector3() };
+  const draw = (ms) => pair.draw(start + ms, camera, new Vector3(), false);
+  draw(2100);
+  const groupWalk = walkers();
+  expect(groupWalk).toHaveLength(3);
+  expect(groupWalk.map((w) => w.position.x).sort((a, b) => a - b)).toEqual([-0.97, 0, 0.97]);
+  expect(draw(9500)).toBe(true);
+  const fixed = camera.position.clone();
+  const before = pose.root.position.clone();
+  const hand = (who, side) =>
+    who.root.getObjectByName('wrist' + side).localToWorld(new Vector3(0, -0.094, 0));
+  expect(hand(pose, 1).distanceTo(hand(pair.companion, -1))).toBeLessThan(0.08);
+  draw(12500);
+  expect(camera.position.distanceTo(fixed)).toBeLessThan(0.001);
+  expect(pose.root.position.distanceTo(before)).toBeGreaterThan(3);
+  pair.begin(null);
+  expect(walkers()).toHaveLength(2);
 });

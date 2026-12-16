@@ -1,10 +1,13 @@
+import { david, invitationFor, matchFor } from './matches';
+import { planRethrow, chooseThrow, finishThrow, partnerAtTee, nextStarter, holed } from './partner';
 import React, { useLayoutEffect, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  aimPutt,
+  timedPutt,
+  puttTarget,
   chargePower,
   perfectBonus,
   bag,
-  holes,
+  holes as starter,
   simulate,
   center,
   width,
@@ -16,10 +19,14 @@ import {
   clamp,
 } from './course';
 import { matches, progress, saveKey, loadCompleted, teeDisc } from './challenges';
+import { scorecard, relative, matchResult } from './scorecard';
+import { loadTee, saveTee, teeIndex } from './lastTee';
 import { loadBest, recordBest } from './freePlay';
 import { loadPhysics } from './physics';
 import { woodsAudio } from './woodsAudio';
 import { createFairway } from './fairway';
+import terrainUrl from './taby.bin';
+import { buildTaby } from './taby';
 import './DiscGolfGame.css';
 
 const icons = {
@@ -88,7 +95,7 @@ function MapView({ hole, shot, show, lie, previous, aim }) {
     ].join(' ');
   }, [hole]);
   const mid = (Math.max(...hole.line) + Math.min(...hole.line)) / 2;
-  const span = hole.z + 58;
+  const span = Math.max(hole.z + 58, (Math.max(...hole.line) - Math.min(...hole.line) + 32) / 0.72);
   const trace = (path) =>
     path.points
       .filter((_, i) => i % 3 === 0)
@@ -113,7 +120,7 @@ function MapView({ hole, shot, show, lie, previous, aim }) {
   return (
     <div className="course-map">
       <svg
-        viewBox={[mid - span * 0.36, -hole.z - 29, span * 0.72, span].join(' ')}
+        viewBox={[mid - span * 0.36, -(hole.z + span) / 2, span * 0.72, span].join(' ')}
         aria-label="Overhead view of the fairway"
       >
         <path
@@ -124,6 +131,12 @@ function MapView({ hole, shot, show, lie, previous, aim }) {
           fill="#99b462"
           paintOrder="stroke"
         />
+        {hole.keyTrees?.map(({ x, z }) => (
+          <circle key={z} cx={x} cy={-z} r="1.55" fill="#224632" />
+        ))}
+        {hole.island && (
+          <circle cx={hole.x} cy={-hole.z} r="10" stroke="white" strokeDasharray="2 1" fill="none" />
+        )}
         {previous && <polyline points={trace(previous)} fill="none" stroke="#ffad50" strokeWidth="3" />}
         {show && (
           <polyline points={trace(shot)} fill="none" stroke="white" strokeWidth="2.7" strokeDasharray="4 3" />
@@ -154,17 +167,20 @@ function MapView({ hole, shot, show, lie, previous, aim }) {
     </div>
   );
 }
-function PuttMeter({ horizontal, reading }) {
-  const needle = useRef(null);
-  const vertical = horizontal !== null;
+const puttLoop = Array.from({ length: 121 }, (_, i) => {
+  const phase = (i * Math.PI) / 60;
+  return [-100 * Math.cos(phase), -33 * Math.sin(2 * phase)].join(',');
+}).join(' ');
+function PuttMeter({ meters, reading }) {
+  const dot = useRef();
   useLayoutEffect(() => {
     const start = performance.now();
     let frame;
     function tick(now) {
-      // Lock the last rendered position, even when a frame takes longer than usual.
-      const value = -Math.cos((Math.max(0, now - start) * Math.PI) / 1350);
-      reading.current = value;
-      needle.current.style.left = 50 + value * 50 + '%';
+      const p = puttTarget(meters, Math.max(0, now - start));
+      // Sample what was actually drawn so slow frames don't shift the release.
+      reading.current = p;
+      dot.current.setAttribute('transform', 'translate(' + p.x * 100 + ' ' + -p.y * 100 + ')');
       frame = requestAnimationFrame(tick);
     }
     tick(start);
@@ -172,28 +188,152 @@ function PuttMeter({ horizontal, reading }) {
       cancelAnimationFrame(frame);
       reading.current = null;
     };
-  }, [vertical, reading]);
-
+  }, [meters, reading]);
   return (
-    <div className="putt-meter" aria-hidden="true">
-      {vertical && (
-        <div className="putt-track locked">
-          <i style={{ left: 50 + horizontal * 50 + '%' }} />
-        </div>
-      )}
-      <div className={vertical ? 'putt-track vertical' : 'putt-track'}>
-        <i ref={needle} />
+    <svg className="putt-meter" viewBox="-120 -52 240 104" aria-hidden="true">
+      <polyline points={puttLoop} fill="none" stroke="#fffc" strokeWidth="2" strokeDasharray="2 5" />
+      <circle r={100 * puttTarget(meters, 0).radius} fill="#b8ec8c55" stroke="#e0ffb9" strokeWidth="2.5" />
+      <circle r="2.5" fill="white" />
+      <circle ref={dot} r="6" fill="#ffe389" stroke="#503807" strokeWidth="1.5" />
+    </svg>
+  );
+}
+
+function MatchResult({ card, onContinue, onScores }) {
+  const { name, key } = card.match;
+  return (
+    <section className="summary match-result" role="dialog" aria-label="Match result">
+      <small>
+        Täby · {card.played} {card.played === 1 ? 'hole' : 'holes'} played · Par {card.par}
+      </small>
+      <h2>{matchResult(card)}</h2>
+      <div className="final-scores">
+        {['you', key].map((id) => (
+          <div key={id}>
+            <span>{id === 'you' ? 'Anna' : name}</span>
+            <strong>{relative(card[id], card.par)}</strong>
+            <small>
+              {card[id]} {card[id] === 1 ? 'throw' : 'throws'}
+            </small>
+          </div>
+        ))}
       </div>
-    </div>
+      <button onClick={onScores}>
+        <kbd>C</kbd> Scorecard
+      </button>
+      <button className="next" onClick={onContinue}>
+        Continue <Icon name="arrow" />
+      </button>
+    </section>
+  );
+}
+
+function Scorecard({ card, current }) {
+  const { name, key, first, last } = card.match;
+  return (
+    <table className="match-card">
+      <caption>
+        Täby · Holes {first}–{last} · {card.played} of {card.rows.length} completed
+      </caption>
+      <thead>
+        <tr>
+          <th>Hole</th>
+          <th>Par</th>
+          <th>You</th>
+          <th>{name}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {card.rows.map(({ hole, score }) => (
+          <tr key={hole.n} aria-current={hole === current ? 'step' : undefined}>
+            <th scope="row">
+              <span>{hole.n}</span>
+              {hole.label}
+            </th>
+            <td>{hole.par}</td>
+            <td>{score?.you ?? '–'}</td>
+            <td>{score?.[key] ?? '–'}</td>
+          </tr>
+        ))}
+      </tbody>
+      <tfoot>
+        <tr>
+          <th scope="row">Total throws</th>
+          <td>{card.par}</td>
+          <td>{card.you}</td>
+          <td>{card[key]}</td>
+        </tr>
+        <tr>
+          <th scope="row" colSpan={2}>
+            To par
+          </th>
+          <td>{relative(card.you, card.par)}</td>
+          <td>{relative(card[key], card.par)}</td>
+        </tr>
+      </tfoot>
+    </table>
   );
 }
 
 const freshHole = () => ({ history: [], throws: 0 });
-const fresh = () => holes.map(freshHole);
+const fresh = (course = starter) => course.map(freshHole);
 function signed(n) {
   return n > 0 ? '+' + n : String(n);
 }
 export default function DiscGolfGame({ onClose }) {
+  const [saved, setSaved] = useState(loadTee);
+  const [panel, setPanel] = useState('');
+  const [taby, setTaby] = useState(null);
+  const [terrainError, setTerrainError] = useState(false);
+  const [bests, setBests] = useState(() =>
+    Object.fromEntries(starter.map((h) => [h.name, loadBest(h.name)])),
+  );
+  const restoring = saved.mode === 'taby' && !taby;
+  useEffect(() => {
+    if ((!restoring && panel !== 'course') || taby || terrainError) return;
+    const controller = new AbortController();
+    fetch(terrainUrl, { signal: controller.signal })
+      .then((response) => {
+        if (!response.ok) throw new Error('Terrain unavailable');
+        return response.arrayBuffer();
+      })
+      .then((buffer) => {
+        if (controller.signal.aborted) return;
+        const course = buildTaby(new Uint16Array(buffer));
+        const records = Object.fromEntries(course.map((h) => [h.name, loadBest(h.name)]));
+        setBests((old) => ({ ...old, ...records }));
+        setTaby(course);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setTerrainError(true);
+      });
+    return () => controller.abort();
+  }, [panel, taby, terrainError, restoring]);
+  // Wait for the saved course before mounting the renderer or saving a new tee.
+  if (restoring) {
+    return (
+      <div className="flight-game" role="dialog" aria-label="Disc golf">
+        {terrainError ? (
+          <section className="summary">
+            <h2>Couldn’t load Täby</h2>
+            <button onClick={onClose}>Close</button>
+            <button onClick={() => setSaved({ mode: 'challenge' })}>Open First Flight</button>
+            <button className="next" onClick={() => setTerrainError(false)}>
+              Retry
+            </button>
+          </section>
+        ) : (
+          <div className="notice">Opening Täby…</div>
+        )}
+      </div>
+    );
+  }
+  return (
+    <Round {...{ onClose, saved, panel, setPanel, taby, terrainError, setTerrainError, bests, setBests }} />
+  );
+}
+
+function Round({ onClose, saved, panel, setPanel, taby, terrainError, setTerrainError, bests, setBests }) {
   const host = useRef(),
     pin = useRef(),
     engine = useRef(),
@@ -203,21 +343,35 @@ export default function DiscGolfGame({ onClose }) {
     leanTimer = useRef(),
     timer = useRef();
   const reading = useRef(null);
-  const [horizontal, setHorizontal] = useState(null);
   const [ending, setEnding] = useState(false);
   const [loaded, setLoaded] = useState(false);
-  const [panel, setPanel] = useState('');
   const [showMap, setShowMap] = useState(true);
   const [landed, setLanded] = useState(null);
+  const [mode, setMode] = useState(saved.mode);
+  const freePlay = mode !== 'challenge';
+  const inTaby = mode === 'taby';
+  const holes = inTaby ? taby : starter;
   const [completed, setCompleted] = useState(loadCompleted);
   const [unsaved, setUnsaved] = useState(false);
-  const [number, setNumber] = useState(() => Math.min(completed, holes.length - 1));
-  const [freePlay, setFreePlay] = useState(false);
-  const [bests, setBests] = useState(() => holes.map((h) => loadBest(h.name)));
+  const [number, setNumber] = useState(() => teeIndex(saved, holes, completed));
   const [bestUnsaved, setBestUnsaved] = useState(false);
-  const paused = useRef(null);
-  const [round, setRound] = useState(fresh);
-  const [settings, setSettings] = useState(() => ({ ...stance(holes[number], tee), disc: teeDisc(number) }));
+  const paused = useRef({});
+  const homeMode = useRef(inTaby ? 'challenge' : mode);
+  const [round, setRound] = useState(() => {
+    const initial = fresh(holes);
+    if (inTaby && matchFor(holes[number].n) && typeof saved.paired?.opens === 'boolean') {
+      holes.forEach((h, i) => {
+        initial[i].score = saved.paired.scores?.[h.n];
+      });
+      initial[number].partner = partnerAtTee(holes[number], saved.paired.opens, saved.paired.flower === true);
+    }
+    return initial;
+  });
+  const [settings, setSettings] = useState(() => {
+    const initial = stance(holes[number], tee);
+    if (!freePlay) initial.disc = teeDisc(number);
+    return initial;
+  });
   // Remember each hole's bag selection separately from the automatic putter.
   const selections = useRef({ [number]: settings.disc });
   const [phase, setPhase] = useState('ready');
@@ -226,24 +380,87 @@ export default function DiscGolfGame({ onClose }) {
   const [sound, setSound] = useState(true);
   const [error, setError] = useState(false);
   const hole = holes[number];
-  const { history, throws } = round[number];
+  const entry = round[number];
+  const { history, throws, partner } = entry;
+  const invite = inTaby && invitationFor(hole.n);
+  const match = partner ? matchFor(hole.n) : invite;
+  const guest = match?.name;
+  const davidEnd = partner && match === david && Number(hole.n) === david.last;
+  const card = useMemo(
+    () => (partner ? scorecard(holes, round, match) : null),
+    [partner, holes, round, match],
+  );
+  const totals =
+    card && 'You ' + relative(card.you, card.par) + ' · ' + guest + ' ' + relative(card[match.key], card.par);
+  const [rethrowHole, setRethrowHole] = useState(
+    () => saved.paired?.rethrowHole ?? (partner && match === david ? '6' : undefined),
+  );
+  useEffect(() => {
+    if (!entry.retry) return;
+    setRethrowHole('used');
+    const notice = setTimeout(() => {
+      setRound((r) => r.map((a, i) => (i === number ? { ...a, retry: null } : a)));
+    }, 3200);
+    return () => clearTimeout(notice);
+  }, [entry.retry, number]);
+  const opens = partner?.opens;
+  const flower = partner?.flower;
+  useEffect(() => {
+    saveTee(
+      mode,
+      hole,
+      card
+        ? { opens, flower, scores: card.scores, rethrowHole: match === david ? rethrowHole : undefined }
+        : undefined,
+    );
+  }, [mode, hole, opens, flower, card, match, rethrowHole]);
+  const computer = !!partner?.turn;
+  const otherLie = partner?.last?.end || tee;
   const last = history.at(-1);
   const lie = last?.end || tee;
   const { steps, count, passed, over, limit } = useMemo(
     () => progress(number, history, freePlay),
     [number, history, freePlay],
   );
-  const done = over;
+  const done = over && (!partner || holed(partner.last));
+  const invitation = done && invite && !entry.answer;
+  const goodbye = done && hole.n === '18' && partner;
+  const showResult = done && (davidEnd || goodbye) && !entry.resultSeen;
+  function continueMatch() {
+    setRound((r) => r.map((a, i) => (i === number ? { ...a, resultSeen: true } : a)));
+  }
+  const cinematic =
+    (entry.moment && !entry.moment.watched) || entry.answer === 'hug' || (goodbye && !entry.walked);
+  const scene = showResult
+    ? null
+    : entry.moment ||
+      (invitation || (done && invite === david)
+        ? 'ask'
+        : entry.answer === 'hug' || entry.answer === 'yes'
+          ? 'hug'
+          : goodbye
+            ? 'walk'
+            : null);
+  function answer(value) {
+    if (invite === david && value === 'yes') setRethrowHole(planRethrow());
+    setRound((r) =>
+      r.map((a, i) => {
+        if (i === number) return { ...a, answer: value };
+        // A new invitation starts a new match, including holes previously skipped.
+        return value !== 'no' && matchFor(holes[i].n) === invite ? freshHole() : a;
+      }),
+    );
+  }
   const finished = freePlay ? done : passed;
-  const best = bests[number];
+  const best = bests[hole.name];
   useEffect(() => {
-    if (!freePlay || !done) return;
+    if (!freePlay || !over) return;
     const record = recordBest(hole.name, throws, best);
     setBestUnsaved(record.unsaved);
     if (record.best !== best) {
-      setBests((scores) => scores.map((score, i) => (i === number ? record.best : score)));
+      setBests((scores) => ({ ...scores, [hole.name]: record.best }));
     }
-  }, [freePlay, done, hole.name, number, throws, best]);
+  }, [freePlay, over, hole.name, number, throws, best, setBests]);
   const step = steps[count];
   // Show credit at impact, while the landing notice is still on screen.
   const earned = phase === 'landing' && matches(step, landed);
@@ -265,7 +482,7 @@ export default function DiscGolfGame({ onClose }) {
       setUnsaved(true);
     }
   }, [completed]);
-  const ready = loaded && phase === 'ready' && !done && !error && !panel;
+  const ready = loaded && !cinematic && !computer && phase === 'ready' && !done && !error && !panel;
   const putt = putting(hole, lie);
   const shot = useMemo(() => simulate(hole, settings, lie), [hole, lie, settings]);
   const { lean, power, style, disc, aim, pitch } = settings;
@@ -284,7 +501,6 @@ export default function DiscGolfGame({ onClose }) {
     return audio.current;
   }
   function toggle(which) {
-    setHorizontal(null);
     clearPress();
     const next = panel === which ? '' : which;
     if (which === 'bag') fx(next ? 'open' : 'close');
@@ -300,30 +516,41 @@ export default function DiscGolfGame({ onClose }) {
         host.current,
         pin.current,
         hole,
-        (result) => {
-          if (number === holes.length - 1 && result.result === 'Chains!') setEnding(true);
+        (result, bot) => {
+          if (hole.id === 8 && result.result === 'Chains!') setEnding(true);
           setLanded(result);
           setPhase('landing');
           timer.current = setTimeout(
             () => {
-              // Unlimited rounds only need the last flight for the lie and map.
+              const roll = Math.random();
               setRound((r) =>
                 r.map((entry, i) =>
-                  i === number
-                    ? {
-                        throws: entry.throws + 1,
-                        history: freePlay ? [result] : [...entry.history, result],
-                      }
-                    : entry,
+                  i === number ? finishThrow(entry, result, bot, freePlay, hole, roll) : entry,
                 ),
               );
-              setSettings((s) => stance(hole, result.end, s));
+              if (!bot) setSettings((s) => stance(hole, result.end, s));
               setPhase('ready');
             },
             result.result === 'Chains!' ? 750 : 1100,
           );
         },
-        () => setEnding(false),
+        (sequence) => {
+          if (sequence?.kind) {
+            setRound((r) =>
+              r.map((a, i) => {
+                if (i !== number || a.moment !== sequence) return a;
+                const hold = sequence.finished && hole.n !== '18';
+                return { ...a, moment: hold ? { ...sequence, watched: true } : null };
+              }),
+            );
+          } else if (sequence === 'hug' || sequence === 'walk') {
+            setRound((r) =>
+              r.map((a, i) =>
+                i !== number ? a : sequence === 'hug' ? { ...a, answer: 'yes' } : { ...a, walked: true },
+              ),
+            );
+          } else setEnding(false);
+        },
       );
     } catch (e) {
       console.error(e);
@@ -336,19 +563,54 @@ export default function DiscGolfGame({ onClose }) {
     };
   }, [hole, number, loaded, freePlay]);
   useEffect(() => {
-    if (done && last?.result === 'Chains!') {
-      engine.current?.showBasket(last);
-    } else if (phase === 'ready' || phase === 'charge') {
-      engine.current?.configure(settings, shot, preview && !done, lie);
-      engine.current?.charging(phase === 'charge' ? power / 100 : 0);
+    if (!loaded || !engine.current) return;
+    if (entry.retry) {
+      engine.current.story('rethrow');
+      return;
     }
-  }, [phase, settings, preview, shot, lie, power, done, last, loaded]);
+    engine.current.flower(!!partner?.flower);
+    if (scene) {
+      engine.current.story(scene);
+    } else if (done && holed(last)) {
+      engine.current.showBasket(last);
+    } else if (computer && phase === 'ready' && !panel) {
+      const plan = chooseThrow(hole, partner, Math.random, rethrowHole);
+      const game = engine.current;
+      game.configure(plan, simulate(hole, plan, otherLie), false, otherLie, true);
+      game.charging(0.72);
+      const launchTimer = setTimeout(() => {
+        game.launch((event) => audio.current?.play(event));
+        setPhase('flight');
+      }, 900);
+      return () => clearTimeout(launchTimer);
+    } else if (!computer && (phase === 'ready' || phase === 'charge')) {
+      engine.current.configure(settings, shot, preview && !done, lie, false, !!partner);
+      engine.current.charging(phase === 'charge' ? power / 100 : 0);
+    }
+  }, [
+    phase,
+    settings,
+    preview,
+    shot,
+    lie,
+    power,
+    done,
+    last,
+    loaded,
+    scene,
+    entry.retry,
+    rethrowHole,
+    computer,
+    hole,
+    partner,
+    otherLie,
+    panel,
+  ]);
   function clearPress() {
     clearTimeout(pointer.current?.timer);
     pointer.current = null;
   }
   function cancel() {
-    setHorizontal(null);
     clearPress();
     clearInterval(leanTimer.current);
     if (charge.current) {
@@ -358,31 +620,50 @@ export default function DiscGolfGame({ onClose }) {
       update({ power: stance(hole, lie).power });
     }
   }
-  function switchMode() {
+  function switchMode(target) {
+    if (target === mode) return;
     cancel();
-    const resume = paused.current;
-    paused.current = { number, round, settings, selections: selections.current };
-    const start = number === holes.length - 1 && passed ? 0 : number;
-    const next = resume?.number ?? start;
-    const initial = resume?.settings ?? { ...stance(holes[next], tee), disc: selections.current[number] };
+    const course = target === 'taby' ? taby : starter;
+    if (!inTaby) homeMode.current = mode;
+    const resume = paused.current[target];
+    paused.current[mode] = { number, round, settings, selections: selections.current };
+    const start = course !== holes || (number === holes.length - 1 && passed) ? 0 : number;
+    const next = resume?.number ?? (target === 'challenge' ? Math.min(start, completed) : start);
+    const initial = resume?.settings ?? { ...stance(course[next], tee), disc: selections.current[number] };
+    if (!resume && target === 'challenge') initial.disc = teeDisc(next, initial.disc);
     selections.current = resume?.selections ?? { [next]: initial.disc };
     setSettings(initial);
     setNumber(next);
-    setRound(resume?.round ?? fresh());
-    setFreePlay(!freePlay);
+    setRound(resume?.round ?? fresh(course));
+    setMode(target);
     setLanded(null);
   }
-  function select(i, reset = false) {
+  const lastHole = inTaby ? hole.n === '18' : number === holes.length - 1;
+  const nextHole = lastHole ? 0 : hole.n === '8A' ? 8 : number + 1;
+  function select(i, reset = false, advance = false) {
     if (!freePlay && i > completed) return;
     cancel();
-    if (reset) setRound(round.map((a, j) => (i === j ? freshHole() : a)));
+    // The picker can jump ahead in a paired round, or return to a paused lie.
+    const target = inTaby && matchFor(holes[i].n);
+    const pairedDestination = target && target === match && (partner || entry.answer === 'yes');
+    if (!advance && target && !!pairedDestination !== !!round[i].partner) reset = true;
+    if (reset) {
+      const nextEntry = freshHole();
+      if (pairedDestination) {
+        const starts = partner && done && i === number + 1 ? nextStarter(entry) : round[i].partner?.opens;
+        nextEntry.partner = partnerAtTee(holes[i], starts, partner?.flower);
+      }
+      // Keep the last completed score until both players finish the replay.
+      if (nextEntry.partner) nextEntry.score = round[i].score;
+      setRound(round.map((a, j) => (i === j ? nextEntry : a)));
+    }
     const nextLie = reset ? tee : round[i].history.at(-1)?.end || tee;
     const next = stance(holes[i], nextLie);
     const saved = reset && i !== number ? undefined : selections.current[i];
     const current = selections.current[number];
     selections.current[i] = saved ?? (freePlay ? current : teeDisc(i, current));
     if (next.style !== 'PUTT') next.disc = selections.current[i];
-    if (phase === 'flight') {
+    if (phase === 'flight' || phase === 'landing') {
       // Stop the old flight before its finish callback can queue a landing.
       engine.current.configure(next, simulate(holes[i], next, nextLie), preview, nextLie);
     }
@@ -403,12 +684,7 @@ export default function DiscGolfGame({ onClose }) {
       if (reading.current === null) return;
       const value = reading.current;
       reading.current = null;
-      if (horizontal === null) {
-        setHorizontal(value);
-      } else {
-        setHorizontal(null);
-        launch(aimPutt(hole, lie, horizontal, value));
-      }
+      launch(timedPutt(hole, lie, value));
       return;
     }
     const meter = { start: performance.now() };
@@ -443,7 +719,7 @@ export default function DiscGolfGame({ onClose }) {
   function launch(final) {
     const path = simulate(hole, final, lie);
     setSettings(final);
-    engine.current.configure(final, path, false, lie);
+    engine.current.configure(final, path, false, lie, false, !!partner);
     engine.current.launch((event) => audio.current?.play(event));
     setPhase('flight');
   }
@@ -454,7 +730,17 @@ export default function DiscGolfGame({ onClose }) {
   useEffect(() => {
     function down(e) {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
-      if (ending) {
+      if (invitation || entry.retry) return;
+      if (showResult) {
+        if (e.repeat) return;
+        if (e.code === 'KeyC' || (panel && e.key === 'Escape')) toggle('scorecard');
+        else if (!panel && (e.code === 'Space' || e.key === 'Enter')) {
+          e.preventDefault();
+          continueMatch();
+        }
+        return;
+      }
+      if (ending || cinematic) {
         if (e.key === 'Escape' || e.code === 'Space') {
           e.preventDefault();
           engine.current?.skipEnding();
@@ -467,9 +753,10 @@ export default function DiscGolfGame({ onClose }) {
         restartHole();
         return;
       }
+      if (computer && e.key !== 'Escape') return;
       if (phase === 'ready' && !e.repeat) {
-        if (e.code === 'KeyC' && !freePlay) {
-          toggle('challenges');
+        if (e.code === 'KeyC' && (!freePlay || partner)) {
+          toggle(partner ? 'scorecard' : 'challenges');
           return;
         }
         if (e.code === 'KeyB' && !done && !putt) {
@@ -494,7 +781,7 @@ export default function DiscGolfGame({ onClose }) {
         return;
       }
       if (e.key === 'Escape') {
-        if (horizontal !== null || charge.current || pointer.current) cancel();
+        if (charge.current || pointer.current) cancel();
         else onClose();
         return;
       }
@@ -503,10 +790,7 @@ export default function DiscGolfGame({ onClose }) {
         if (!e.repeat && !pointer.current) begin();
         return;
       }
-      if (putt) {
-        if (e.code === 'KeyQ') setHorizontal(null);
-        return;
-      }
+      if (putt) return;
       if (!ready && phase !== 'charge') return;
       switch (e.code) {
         case 'KeyA':
@@ -604,7 +888,10 @@ export default function DiscGolfGame({ onClose }) {
       </button>
     );
   }
-  const busy = phase !== 'ready';
+  const panelTitle = { challenges: 'Challenges', bag: 'Your bag', scorecard: 'Scorecard', course: 'Holes' }[
+    panel
+  ];
+  const busy = phase !== 'ready' || computer;
   const charging = phase === 'charge';
   return (
     <div
@@ -614,7 +901,7 @@ export default function DiscGolfGame({ onClose }) {
       }}
       role="dialog"
       aria-modal="true"
-      aria-label="Alpine disc golf"
+      aria-label="Disc golf"
     >
       <div
         className="fairway"
@@ -632,27 +919,101 @@ export default function DiscGolfGame({ onClose }) {
         }}
         onPointerCancel={cancel}
       />
-      <div className="basket-pin" ref={pin} style={{ display: putt ? 'none' : undefined }}>
+      <div
+        className="basket-pin"
+        ref={pin}
+        style={{ display: putt || computer || scene ? 'none' : undefined }}
+      >
         {Math.round(distance(lie, hole))} m
       </div>
-      {ending ? (
-        <button className="skip-ending" onClick={() => engine.current?.skipEnding()}>
-          Skip
-        </button>
+      {entry.retry ? (
+        <section className="summary invitation" role="status">
+          <small>David</small>
+          <h2>“{entry.retry}”</h2>
+        </section>
+      ) : invitation ? (
+        <section className="summary invitation" role="dialog" aria-label="Play together">
+          <small>
+            {guest} · {hole.n} · {hole.label}
+          </small>
+          <h2>
+            {invite === david
+              ? 'Five holes, you and me? Holes 3–7. Trick shots encouraged!'
+              : 'Mind if I join you for the rest of the round?'}
+          </h2>
+          <button onClick={() => answer('no')}>Keep playing solo</button>
+          <button className="next" onClick={() => answer(invite === david ? 'yes' : 'hug')}>
+            Yes, let’s play!
+          </button>
+        </section>
+      ) : showResult ? (
+        !panel && <MatchResult card={card} onContinue={continueMatch} onScores={() => toggle('scorecard')} />
+      ) : ending || cinematic ? (
+        <>
+          {entry.moment?.line && !entry.moment.watched && (
+            <section className="summary invitation" role="status">
+              <small>{guest}</small>
+              <h2>“{entry.moment.line}”</h2>
+            </section>
+          )}
+          <button className="skip-ending" onClick={() => engine.current?.skipEnding()}>
+            Skip
+          </button>
+        </>
       ) : (
         <>
           <header>
-            <button className="hole-label" disabled={busy} onClick={() => toggle('course')} title="Holes · H">
-              <strong>{String(number + 1).padStart(2, '0')}</strong>
-              <span>
-                {hole.name}
-                {freePlay && ' · Free Play'}
-                <small>
-                  Par {hole.par} · {Math.round(distance(lie, hole))} m ·{' '}
-                  {done ? (finished ? 'Finished' : 'Retry') : 'Shot ' + (throws + 1)}
-                </small>
-              </span>
-            </button>
+            <div className="hole-info">
+              <button
+                className="hole-label"
+                disabled={busy}
+                onClick={() => toggle('course')}
+                title="Holes · H"
+              >
+                <strong>{hole.n || String(number + 1).padStart(2, '0')}</strong>
+                <span>
+                  {hole.name}
+                  {freePlay && ' · Free Play'}
+                  <small>
+                    Par {hole.par} ·{' '}
+                    {inTaby && !(computer ? partner.throws : throws)
+                      ? hole.length
+                      : Math.round(distance(computer ? otherLie : lie, hole))}{' '}
+                    m ·{' '}
+                    {computer
+                      ? guest + '’s shot ' + (partner.throws + 1)
+                      : done
+                        ? finished
+                          ? 'Finished'
+                          : 'Retry'
+                        : 'Shot ' + (throws + 1)}
+                  </small>
+                </span>
+              </button>
+              {partner && !done && !panel && (
+                <div className="match-status">
+                  <div className="turn-score" role="status">
+                    <strong>{computer ? guest + '’s turn' : 'Your turn'}</strong>
+                    <span>
+                      You {throws}
+                      {holed(last) ? ' ✓' : ''} · {guest} {partner.throws}
+                      {holed(partner.last) ? ' ✓' : ''}
+                    </span>
+                  </div>
+                  <button
+                    className="match-totals"
+                    title="Scorecard · C"
+                    disabled={busy}
+                    onClick={() => toggle('scorecard')}
+                  >
+                    <span>
+                      <kbd>C</kbd> Scorecard
+                    </span>
+                    <span>{totals}</span>
+                  </button>
+                </div>
+              )}
+            </div>
             <div className="tools">
               {!done && (
                 <button title="Restart hole · R" disabled={!loaded || error} onClick={restartHole}>
@@ -742,7 +1103,7 @@ export default function DiscGolfGame({ onClose }) {
               {step && putt && !busy && <small>Restart with R</small>}
             </button>
           )}
-          {showMap && !done && (
+          {showMap && !done && !computer && (
             <MapView hole={hole} shot={shot} previous={last} lie={lie} aim={aim} show={preview && !done} />
           )}
           {(!loaded || error) && (
@@ -753,7 +1114,7 @@ export default function DiscGolfGame({ onClose }) {
           {(ready || charging) && (
             <>
               {putt ? (
-                <PuttMeter horizontal={horizontal} reading={reading} />
+                <PuttMeter meters={distance(lie, hole)} reading={reading} />
               ) : (
                 <div className="reticle" style={{ transform: 'rotate(' + lean + 'deg)' }} />
               )}
@@ -790,16 +1151,9 @@ export default function DiscGolfGame({ onClose }) {
                     </div>
                   )}
                   {putt ? (
-                    <>
-                      {horizontal !== null && (
-                        <button onClick={cancel}>
-                          Reset <kbd>Esc</kbd>
-                        </button>
-                      )}
-                      <button className="hold" onClick={begin} aria-live="polite">
-                        {horizontal === null ? '↔ Lock direction' : '↕ Lock height & putt'} · Click or Space
-                      </button>
-                    </>
+                    <button className="hold" onClick={begin}>
+                      Putt in the centre · Click or Space
+                    </button>
                   ) : (
                     <>
                       <button
@@ -843,7 +1197,7 @@ export default function DiscGolfGame({ onClose }) {
               )}
             </>
           )}
-          {phase === 'flight' && power === 100 && style !== 'PUTT' && (
+          {!computer && phase === 'flight' && power === 100 && style !== 'PUTT' && (
             <div className="meter perfect-release" role="status">
               <strong>Perfect!</strong>
               <small>+{perfectBonus}% power</small>
@@ -859,21 +1213,55 @@ export default function DiscGolfGame({ onClose }) {
             </div>
           )}
           {done && !panel && (
-            <section className={number === holes.length - 1 ? 'summary homecoming' : 'summary'}>
+            <section
+              className={
+                goodbye ? 'summary match-result' : hole.id === 8 || scene ? 'summary homecoming' : 'summary'
+              }
+            >
               <small>
-                {freePlay ? throws : throws + ' / ' + limit} {freePlay && throws === 1 ? 'throw' : 'throws'}
+                {partner ? (
+                  'You ' + throws + ' · ' + guest + ' ' + partner.throws
+                ) : (
+                  <>
+                    {freePlay ? throws : throws + ' / ' + limit}{' '}
+                    {freePlay && throws === 1 ? 'throw' : 'throws'}
+                  </>
+                )}
               </small>
               <h2>
-                {freePlay
-                  ? 'Hole complete'
-                  : passed
-                    ? number === holes.length - 1
-                      ? 'Congratulations!'
-                      : 'Challenge complete'
-                    : step
-                      ? 'Still needed · ' + step.title
-                      : 'Throw limit reached'}
+                {davidEnd
+                  ? '“Thanks for the game!”'
+                  : goodbye
+                    ? 'Round complete'
+                    : entry.answer === 'yes'
+                      ? invite === david
+                        ? 'Challenge accepted!'
+                        : 'Together from here'
+                      : freePlay
+                        ? 'Hole complete'
+                        : passed
+                          ? number === holes.length - 1
+                            ? 'Congratulations!'
+                            : 'Challenge complete'
+                          : step
+                            ? 'Still needed · ' + step.title
+                            : 'Throw limit reached'}
               </h2>
+              {entry.answer === 'yes' && (
+                <p>{invite === david ? 'You tee off first on hole 3.' : 'Tom tees off first on hole 9.'}</p>
+              )}
+              {partner && (
+                <button className="match-totals" title="Scorecard · C" onClick={() => toggle('scorecard')}>
+                  <span>
+                    <kbd>C</kbd> Scorecard
+                  </span>
+                  <span>{totals}</span>
+                </button>
+              )}
+              {davidEnd && <p>Next up · 8B solo</p>}
+              {partner && !lastHole && !davidEnd && (
+                <p>{nextStarter(entry) ? guest + ' tees off next.' : 'You tee off next.'}</p>
+              )}
               {freePlay && best && (
                 <p>
                   Personal best · {best} {best === 1 ? 'throw' : 'throws'}
@@ -895,8 +1283,8 @@ export default function DiscGolfGame({ onClose }) {
                 <kbd>R</kbd> Restart hole
               </button>
               {finished && (
-                <button className="next" onClick={() => select((number + 1) % holes.length, true)}>
-                  {number === holes.length - 1 ? 'Play again' : 'Next hole'} <Icon name="arrow" />
+                <button className="next" onClick={() => select(nextHole, true, true)}>
+                  {lastHole ? 'Play again' : 'Next hole'} <Icon name="arrow" />
                 </button>
               )}
             </section>
@@ -906,18 +1294,26 @@ export default function DiscGolfGame({ onClose }) {
       {panel && (
         <div className="veil" onClick={() => toggle(panel)}>
           <section
-            className={panel === 'challenges' ? 'inventory journal' : 'inventory'}
+            className={
+              panel === 'scorecard'
+                ? 'inventory score-panel'
+                : panel === 'challenges'
+                  ? 'inventory journal'
+                  : 'inventory'
+            }
             role="dialog"
-            aria-label={panel === 'bag' ? 'Disc bag' : panel === 'challenges' ? 'Challenges' : 'Holes'}
+            aria-label={panel === 'bag' ? 'Disc bag' : panelTitle}
             onClick={(e) => e.stopPropagation()}
           >
             <div className="panel-head">
-              <h2>{panel === 'bag' ? 'Your bag' : panel === 'challenges' ? 'Challenges' : 'Holes'}</h2>
+              <h2>{panelTitle}</h2>
               <button title="Close panel" onClick={() => toggle(panel)}>
                 <Icon name="close" />
               </button>
             </div>
-            {panel === 'challenges' ? (
+            {panel === 'scorecard' ? (
+              <Scorecard card={card} current={hole} />
+            ) : panel === 'challenges' ? (
               <>
                 <div className="lesson">
                   <strong>
@@ -978,39 +1374,74 @@ export default function DiscGolfGame({ onClose }) {
               </>
             ) : (
               <>
-                <div className="play-modes" role="group" aria-label="Play mode">
-                  <button aria-pressed={!freePlay} onClick={() => freePlay && switchMode()}>
-                    Challenge Mode
+                <div className="course-choice" role="group" aria-label="Course">
+                  <button aria-pressed={!inTaby} onClick={() => inTaby && switchMode(homeMode.current)}>
+                    First Flight <small>9 holes · Challenge &amp; Free Play</small>
                   </button>
-                  <button aria-pressed={freePlay} onClick={() => !freePlay && switchMode()}>
-                    Free Play Mode
+                  <button
+                    aria-pressed={inTaby}
+                    disabled={!taby && !terrainError}
+                    onClick={() => (terrainError ? setTerrainError(false) : switchMode('taby'))}
+                  >
+                    Täby Discgolfbana{' '}
+                    <small>
+                      {terrainError
+                        ? 'Retry download'
+                        : taby
+                          ? '18 holes · Free Play & Story Mode'
+                          : 'Loading terrain…'}
+                    </small>
                   </button>
                 </div>
-                <p>
-                  {freePlay
-                    ? 'All holes open · Any shot · Unlimited throws'
-                    : completed + ' / ' + holes.length + ' holes completed'}
-                </p>
+                {!inTaby && (
+                  <div className="play-modes" role="group" aria-label="Play mode">
+                    <button aria-pressed={!freePlay} onClick={() => switchMode('challenge')}>
+                      Challenge Mode
+                    </button>
+                    <button aria-pressed={freePlay} onClick={() => switchMode('free')}>
+                      Free Play Mode
+                    </button>
+                  </div>
+                )}
+                {!inTaby && (
+                  <p>
+                    {freePlay
+                      ? 'All holes open · Any shot · Unlimited throws'
+                      : completed + ' / ' + holes.length + ' holes completed'}
+                  </p>
+                )}
                 <div className="holes">
                   {holes.map((h, i) => (
                     <button
-                      key={i}
+                      key={h.id}
                       disabled={!freePlay && i > completed}
                       aria-current={number === i}
                       onClick={() => select(i, freePlay && round[i].history.at(-1)?.result === 'Chains!')}
                     >
-                      <b>{String(i + 1).padStart(2, '0')}</b>
+                      <b>{h.n || String(i + 1).padStart(2, '0')}</b>
                       <span>
-                        {h.name}
+                        {h.label || h.name}
                         <small>
                           Par {h.par} · {Math.round(h.length)} m · {signed(h.elevation.at(-1))} m
                         </small>
                       </span>
-                      {freePlay && bests[i] && <em>Best {bests[i]}</em>}
+                      {freePlay && bests[h.name] && <em>Best {bests[h.name]}</em>}
                       {!freePlay && <em>{i < completed ? '✓' : i > completed ? 'Locked' : '–'}</em>}
                     </button>
                   ))}
                 </div>
+                {inTaby && (
+                  <p className="attribution">
+                    Reconstructed layout · Adapted terrain © Lantmäteriet, Markhöjdmodell{' '}
+                    <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">
+                      CC BY 4.0
+                    </a>{' '}
+                    ·{' '}
+                    <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">
+                      © OpenStreetMap contributors
+                    </a>
+                  </p>
+                )}
               </>
             )}
           </section>

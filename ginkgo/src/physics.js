@@ -1,10 +1,14 @@
 import R from '@dimforge/rapier3d-compat';
 import { Vector3, Quaternion, MathUtils } from 'three';
 import { air, launch, DT, flightSteps, center, width, distance, ground } from './course';
+import { surface } from './taby';
 
 let ready;
 export const loadPhysics = () => (ready ||= R.init());
 const materials = {
+  soil: [0.95, 0.09],
+  path: [0.62, 0.29],
+  creek: [1, 0],
   grass: [0.78, 0.14],
   rock: [0.44, 0.63],
   trunk: [0.58, 0.43],
@@ -23,8 +27,9 @@ export function createPhysics(h, random = Math.random) {
   world.timestep = stepTime;
   world.integrationParameters.maxCcdSubsteps = 6;
   const events = new R.EventQueue(true),
-    surfaces = new Map();
-  function add(type, shape, x, y, z) {
+    surfaces = new Map(),
+    treeIds = new Map();
+  function add(type, shape, x, y, z, tree) {
     const [friction, bounce] = materials[type];
     const c = world.createCollider(
       shape
@@ -34,10 +39,34 @@ export function createPhysics(h, random = Math.random) {
         .setRestitutionCombineRule(R.CoefficientCombineRule.Max),
     );
     surfaces.set(c.handle, type);
+    if (tree) treeIds.set(c.handle, tree.x + ',' + tree.z);
     return c;
+  }
+  if (h.district) {
+    for (const { x, y, z, width, depth, height, kind, yaw } of h.district.lots) {
+      if (kind === 'pitch') continue;
+      const block = R.ColliderDesc.cuboid(width / 2, height / 2 + 1, depth / 2).setRotation(
+        new Quaternion().setFromAxisAngle(up, -yaw),
+      );
+      add('rock', block, x, y + height / 2 - 1, z);
+    }
+    for (const { x, y, z } of h.district.lamps)
+      add('metal', R.ColliderDesc.cylinder(2.65, 0.06), x, y + 2.35, z);
   }
   for (const t of h.trees) {
     const height = t.height * (t.broad ? 0.65 : 0.83);
+    if (t.species) {
+      // Passing through a crown takes speed off the disc like heavy brush.
+      const bottom = t.canopyBase / t.height;
+      const top = 0.91;
+      add(
+        'brush',
+        R.ColliderDesc.cylinder((t.height * (top - bottom)) / 2, t.crown * 0.76).setSensor(true),
+        t.x,
+        t.base + (t.height * (top + bottom)) / 2,
+        t.z,
+      );
+    }
     for (let i = 0; i < 3; i++)
       add(
         'trunk',
@@ -45,6 +74,7 @@ export function createPhysics(h, random = Math.random) {
         t.x,
         t.base - 0.23 + (height * (i + 0.5)) / 3,
         t.z,
+        t,
       );
   }
   for (const b of h.branches) {
@@ -57,8 +87,12 @@ export function createPhysics(h, random = Math.random) {
       b.x + b.dx / 2,
       b.y + b.dy / 2,
       b.z + b.dz / 2,
+      b,
     );
   }
+  for (const { x, y, z, r } of h.stones || []) add('rock', R.ColliderDesc.ball(r), x, y, z);
+  for (const { x, y, z, r } of h.brush || [])
+    add('brush', R.ColliderDesc.ball(r).setSensor(true), x, y + 0.36 * r, z);
   const y = ground(h, h.x, h.z);
   add('metal', R.ColliderDesc.cylinder(0.31, 0.045), h.x, y + 0.31, h.z);
   add('metal', R.ColliderDesc.cylinder(0.09, 0.48), h.x, y + 1.69, h.z);
@@ -97,7 +131,8 @@ export function createPhysics(h, random = Math.random) {
               w = -vertices[offset + 2] - z;
             hull.push(u, v, w, u, v - 2, w);
           }
-          pieces.push(add('grass', R.ColliderDesc.convexHull(new Float32Array(hull)), x, y, z));
+          const type = h.height ? surface(h, x0 + (i + 0.5) * dx, z0 + (j + 0.5) * dz) : 'grass';
+          pieces.push(add(type, R.ColliderDesc.convexHull(new Float32Array(hull)), x, y, z));
         }
         tiles.set(tile, pieces);
       }
@@ -164,6 +199,7 @@ export function createPhysics(h, random = Math.random) {
       if (!type) return;
       if (type === 'brush') brush = Math.max(0, brush + (enter ? 1 : -1));
       if (!enter) return;
+      if (type === 'trunk' || type === 'branch') shot.tree ??= treeIds.get(one) || treeIds.get(two);
       // Only the uninterrupted flight counts toward shot-shape challenges.
       shot.airCount ??= shot.points.length;
       if (type === 'chains') {
@@ -176,7 +212,7 @@ export function createPhysics(h, random = Math.random) {
           const dx = speed ? v.x / speed : flight.dx;
           const dz = speed ? v.z / speed : flight.dz;
           const offset = (p.x - h.x) * dz - (p.z - h.z) * dx;
-          const edge = MathUtils.smoothstep(Math.abs(offset), 0.16, 0.47);
+          const edge = MathUtils.smoothstep(Math.abs(offset), 0.1, 0.43);
           // On tap-ins the disc can enter the sensor high, before its arc descends.
           const height =
             MathUtils.smoothstep(distance(lie, h), 2.5, 4) *
@@ -208,18 +244,19 @@ export function createPhysics(h, random = Math.random) {
         sound(type);
         lastSound = step;
       }
-      if (type !== 'grass') shot.contact = type;
+      const soft = ['grass', 'soil', 'creek', 'path'].includes(type);
+      if (!soft) shot.contact = type;
       if (type === 'brush') return;
       hit = true;
-      disc.setAngularDamping(type === 'grass' ? 6 : 1.5);
-      disc.setLinearDamping(type === 'grass' ? 2.6 : 0.33);
+      disc.setAngularDamping(soft ? 6 : 1.5);
+      disc.setLinearDamping(type === 'soil' ? 4 : type === 'creek' ? 12 : soft ? 2.6 : 0.33);
     });
     const p = disc.translation();
     const point = { ...p, rotation: disc.rotation(), bank: a.bank };
     shot.points.push(point);
     const vel = disc.linvel();
     rest = hit && Math.hypot(vel.x, vel.y, vel.z) < 0.34 ? rest + 1 : 0;
-    if (p.y < -35) {
+    if (p.y < (h.height ? -55 : -35)) {
       shot.result = 'Out of bounds';
       shot.end = lie;
       shot.travel = distance(lie, p);

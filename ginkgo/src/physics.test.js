@@ -1,7 +1,7 @@
 /** @jest-environment node */
 import { PlaneGeometry } from 'three';
 import { createPhysics, loadPhysics } from './physics';
-import { aimPutt, defaults, distance, holes, stance, tee, ground } from './course';
+import { puttTarget, timedPutt, aimPutt, defaults, distance, holes, stance, tee, ground } from './course';
 
 beforeAll(async () => {
   await loadPhysics();
@@ -127,4 +127,72 @@ test('large errors on either putting axis miss the chains', () => {
   ]) {
     expect(play(empty, aimPutt(empty, lie, x, y), lie).shot.result).not.toBe('Chains!');
   }
+});
+
+test('single sweep puts both axes on centre together and tightens with distance', () => {
+  const world = createPhysics(empty, () => 0);
+  try {
+    for (const d of [2, 5, 10, 15, 18]) {
+      const lie = { x: empty.x, z: empty.z - d };
+      const crossing = 530 - 210 * Math.min(1, (d - 2) / 13);
+      const release = (ms) => {
+        const point = puttTarget(d, crossing + ms);
+        world.start(timedPutt(empty, lie, point), lie);
+        return world.advance(13, () => {}).result;
+      };
+      expect(release(0)).toBe('Chains!');
+      if (d >= 10) expect(release(125)).not.toBe('Chains!');
+      if (d === 2) expect(release(125)).toBe('Chains!');
+    }
+    expect(puttTarget(5, 0).radius).toBeGreaterThan(puttTarget(12, 0).radius);
+  } finally {
+    world.dispose();
+  }
+});
+test('a slightly off-centre putt can spit out, while the middle stays safe', () => {
+  const lie = { x: empty.x, z: empty.z - 10 };
+  const world = createPhysics(empty, () => 0.09);
+  const terrain = new PlaneGeometry(16, 24, 16, 24);
+  terrain.rotateX(-Math.PI / 2);
+  terrain.translate(0, ground(empty, empty.x, empty.z), -empty.z);
+  world.terrain(terrain);
+  try {
+    world.start(aimPutt(empty, lie, 0.3, 0), lie);
+    expect(world.advance(13, () => {}).result).toBe('Chain out');
+    world.start(aimPutt(empty, lie, 0.08, 0), lie);
+    expect(world.advance(13, () => {}).result).toBe('Chains!');
+  } finally {
+    world.dispose();
+    terrain.dispose();
+  }
+});
+
+test.each([2, 6, 8])('straddles around a trunk %s metres ahead without shortening the putt', (ahead) => {
+  const lie = { x: empty.x, z: empty.z - 10 };
+  const trunk = { x: lie.x, z: lie.z + ahead, base: ground(empty, lie.x, lie.z), radius: 0.28, height: 12 };
+  const h = { ...empty, trees: [trunk] };
+  expect(stance(empty, lie).straddle).toBeUndefined();
+  const shot = timedPutt(h, lie, { x: 0, y: 0 });
+  expect(shot.straddle).toEqual(stance(h, lie).straddle);
+  expect(distance(h, shot.straddle)).toBeCloseTo(10);
+  const result = play(h, shot, lie).shot;
+  expect(result.tree).toBeUndefined();
+  expect(result.result).toBe('Chains!');
+});
+
+test('a low branch triggers relief but an overhead branch leaves the putt unchanged', () => {
+  const lie = { x: empty.x, z: empty.z - 10 };
+  const branch = {
+    x: lie.x - 0.45,
+    y: ground(empty, lie.x, lie.z) + 1.4,
+    z: lie.z + 4,
+    dx: 0.9,
+    dy: 0,
+    dz: 0,
+  };
+  const h = { ...empty, branches: [branch] };
+  const shot = stance(h, lie);
+  expect(shot.straddle).toBeDefined();
+  expect(play(h, shot, lie).shot.result).toBe('Chains!');
+  expect(stance({ ...h, branches: [{ ...branch, y: branch.y + 3 }] }, lie).straddle).toBeUndefined();
 });

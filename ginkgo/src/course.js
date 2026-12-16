@@ -22,7 +22,7 @@ export function randomStream(seed) {
 }
 
 // The same contours drive the map, the terrain mesh and the flight model.
-function contour(samples, progress) {
+export function contour(samples, progress) {
   const u = clamp(progress, 0, 1) * (samples.length - 1);
   const i = Math.floor(u),
     t = u - i;
@@ -37,6 +37,7 @@ export function center(h, z) {
   return contour(h.line, z / h.layoutZ);
 }
 export function width(h, z) {
+  if (h.widths) return contour(h.widths, z / h.z);
   // Widen the Willow landing area and the landing zones before Homeward's green.
   let extra = 0;
   if (h.id === 4) extra = 6 * clamp(1 - Math.abs(z - 108) / 48, 0, 1);
@@ -44,6 +45,7 @@ export function width(h, z) {
   return h.width + extra + 2 * Math.cos(z * 0.081 + h.id) + 3 * Math.cos(z * 0.035);
 }
 export function ground(h, x, z) {
+  if (h.height) return h.height(x, z);
   const edge = Math.max(0, Math.abs(x - center(h, z)) - width(h, z) + 2);
   // Keep a level tee and a landing shelf around the basket. The elevation
   // samples describe the fairway itself, independent of its left/right bends.
@@ -155,6 +157,7 @@ export const holes = [
 ];
 function drivePitch(h, lie) {
   // Aim for the next landing area, accounting for intervening crests.
+  if (h.island && lie.z === 0 && lie.x === 0) return -7;
   const goal = landingArea(h, lie);
   const run = Math.max(1, distance(lie, goal));
   const base = ground(h, lie.x, lie.z);
@@ -166,6 +169,11 @@ function drivePitch(h, lie) {
   return clamp(5 + Math.round((Math.atan(grade) * 180) / Math.PI), -10, 24);
 }
 function landingArea(h, lie) {
+  if (h.height && lie.z === 0 && lie.x === 0) return { x: center(h, 18), z: 18 };
+  if (h.height && lie.z < h.z - 32) {
+    const ahead = Math.min(h.z, lie.z + 32);
+    return { x: center(h, ahead), z: ahead };
+  }
   const z = Math.min(h.z, lie.z + 69);
   const outside = Math.abs(lie.x - center(h, lie.z)) > width(h, lie.z) - 2;
   const ahead = Math.min(h.z, lie.z + 24);
@@ -179,7 +187,21 @@ export function lineUp(h, lie) {
 export function putting(h, lie) {
   return distance(h, lie) <= 18;
 }
-// Each meter runs from -1 to 1. Angular errors grow into wider misses at range.
+// A single figure-eight sweep through the sweet spot. With distance the
+// target tightens and the dot crosses it faster. Each crossing is dead centre.
+export function puttTarget(meters, ms) {
+  const difficulty = clamp((meters - 2) / 13, 0, 1);
+  const phase = (ms * Math.PI) / (1060 - 420 * difficulty);
+  const x = -Math.cos(phase),
+    y = 0.33 * Math.sin(2 * phase);
+  const radius = clamp(1.75 / Math.max(1, meters), 0.105, 0.34);
+  return { x, y, radius };
+}
+export function timedPutt(h, lie, { x, y }) {
+  const scale = 1 + 0.58 * clamp((distance(h, lie) - 1) / 5, 0, 1);
+  return aimPutt(h, lie, x * scale, y * scale);
+}
+
 export function aimPutt(h, lie, horizontal, vertical) {
   const shot = stance(h, lie);
   shot.aim += horizontal * 3.6;
@@ -195,18 +217,70 @@ export function powerTarget(h, lie) {
         90,
       );
 }
+// Look for the nearest open putting lane on the same distance circle.
+// A tree close to the pin can require more relief than one step.
+function straddle(h, lie, d) {
+  if (d < 0.5) return null;
+  const trees = (h.trees || []).filter((t) => distance(t, h) <= d + t.radius + 0.2);
+  const branches = (h.branches || []).filter((b) => distance(b, h) < d + Math.hypot(b.dx, b.dz) + 0.4);
+  const clear = (x, z) => {
+    const dx = (h.x - x) / d,
+      dz = (h.z - z) / d;
+    if (
+      trees.some((t) => {
+        const along = clamp((t.x - x) * dx + (t.z - z) * dz, 0, d);
+        return (t.x - x - along * dx) ** 2 + (t.z - z - along * dz) ** 2 < (t.radius + 0.17) ** 2;
+      })
+    )
+      return false;
+    // Check low branches against the centred putt arc, leaving overhead limbs alone.
+    const start = ground(h, x, z) + 1.36;
+    const rise = ground(h, h.x, h.z) + 1.89 - start;
+    return !branches.some((b) => {
+      const samples = Math.max(1, Math.ceil(Math.hypot(b.dx, b.dy, b.dz) / 0.12));
+      for (let i = 0; i <= samples; i++) {
+        const t = i / samples,
+          bx = b.x + b.dx * t - x,
+          bz = b.z + b.dz * t - z;
+        const along = clamp(bx * dx + bz * dz, 0, d);
+        const f = along / d;
+        const by = b.y + b.dy * t - (start + rise * f - 0.785 * f * f);
+        if ((bx - along * dx) ** 2 + (bz - along * dz) ** 2 + by ** 2 < ((b.radius || 0.058) + 0.18) ** 2)
+          return true;
+      }
+      return false;
+    });
+  };
+  if (clear(lie.x, lie.z)) return null;
+  const angle = Math.atan2(lie.x - h.x, lie.z - h.z);
+  for (let step = 0.65; step <= Math.PI * d; step += 0.12) {
+    for (const side of [1, -1]) {
+      const theta = angle - (side * step) / d;
+      const x = h.x + d * Math.sin(theta),
+        z = h.z + d * Math.cos(theta);
+      if (clear(x, z)) return { x, z, side };
+    }
+  }
+  return null;
+}
+
 export function stance(hole, lie, old = defaults) {
   const putt = putting(hole, lie);
   const d = distance(hole, lie);
-  const rise = ground(hole, hole.x, hole.z) - ground(hole, lie.x, lie.z);
+  const offset = putt && straddle(hole, lie, d);
+  const release = offset || lie;
+  const rise = ground(hole, hole.x, hole.z) - ground(hole, release.x, release.z);
+  // On Täby's steeper greens the old 20° limit put the centre of the
+  // chains out of reach even on an otherwise perfectly timed putt.
+  const angle = (Math.atan2(rise + 0.53, Math.max(1, d)) * 180) / Math.PI;
+  const puttPitch = hole.height && d > 3 ? clamp(angle, -35, 38) : clamp(angle, -14, 20);
   return {
     ...defaults,
     style: putt ? 'PUTT' : old.style === 'PUTT' ? 'RHBH' : old.style,
     disc: putt ? 0 : old.disc,
-    aim: lineUp(hole, lie),
-    pitch: putt
-      ? clamp((Math.atan2(rise + 0.53, Math.max(1, d)) * 180) / Math.PI, -14, 20)
-      : drivePitch(hole, lie),
+    ...(offset && { straddle: offset }),
+    aim: putt ? (Math.atan2(hole.x - release.x, hole.z - release.z) * 180) / Math.PI : lineUp(hole, lie),
+    pitch: putt ? puttPitch : drivePitch(hole, lie),
     power: powerTarget(hole, lie),
   };
 }
@@ -226,6 +300,7 @@ export function chargePower(elapsedMs) {
 export function launch(h, s, lie) {
   const mold = bag[s.disc],
     putt = s.style === 'PUTT';
+  const release = s.straddle || lie;
   const yaw = (s.aim * Math.PI) / 180,
     pitch = (s.pitch * Math.PI) / 180;
   const rate = !putt && s.power === 100 ? 1 + perfectBonus / 100 : s.power / 100;
@@ -242,7 +317,7 @@ export function launch(h, s, lie) {
     climbDrag: 0.009 * (Math.max(0, s.pitch - 10) / 22) ** 2,
     spin: s.style === 'RHFH' ? -1 : 1,
     lean: putt ? 0 : s.lean,
-    start: { x: lie.x, y: stanceHeight(h, lie) + 1.36, z: lie.z },
+    start: { x: release.x, y: stanceHeight(h, release) + 1.36, z: release.z },
     velocity: {
       x: dx * speed * Math.cos(pitch),
       z: dz * speed * Math.cos(pitch),

@@ -13,7 +13,7 @@ test('the guide and game spores open separate pages from home', () => {
     expect(guide.getAttribute('aria-label')).toBe('Disc flight guide');
     expect(game.getAttribute('aria-label')).toBe('Play disc golf');
     act(() => game.click());
-    expect(window.location.hash).toBe('#homeward');
+    expect(window.location.hash).toBe('#discgolf');
     act(() => {
       window.history.replaceState(null, '', '/');
       window.dispatchEvent(new Event('hashchange'));

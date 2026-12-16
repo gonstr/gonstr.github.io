@@ -683,57 +683,123 @@
   opacity: 0.65;
 }
 
-/* Keep both timing passes below the chains and clear of the player's hands. */
-.putt-meter {
+.flight-game .putt-meter {
   position: absolute;
+  bottom: max(14%, 91px);
   left: 50%;
-  bottom: max(23%, 160px);
-  width: clamp(150px, 23vh, 210px);
+  width: clamp(180px, 29vh, 238px);
   transform: translateX(-50%);
+  background: var(--mist);
+  border: 1px solid #ffffff36;
+  border-radius: 55px;
   pointer-events: none;
-}
-.putt-track {
-  position: absolute;
-  width: 100%;
-  height: 12px;
-  top: -6px;
-  border-radius: 8px;
-  background: linear-gradient(90deg, #142b27db 38%, #bfebaebf 38% 62%, #142b27db 62%);
-  box-shadow:
-    0 0 0 1px #fff8,
-    0 2px 8px #0006;
-}
-.putt-track::after {
-  content: '';
-  position: absolute;
-  left: 50%;
-  top: -3px;
-  height: 18px;
-  border-left: 2px solid white;
-  transform: translateX(-50%);
-}
-.putt-track.vertical {
-  transform: rotate(-90deg);
-}
-.putt-track.locked {
-  background: #142b2780;
-}
-.putt-track i {
-  position: absolute;
-  z-index: 1;
-  width: 6px;
-  height: 24px;
-  top: -6px;
-  transform: translateX(-50%);
-  background: #ffe293;
-  border-radius: 4px;
-  box-shadow:
-    0 0 0 1px #624720,
-    0 1px 6px #0009;
-}
-.putt-track.locked i {
   z-index: 2;
-  height: 8px;
-  top: 2px;
-  width: 8px;
+}
+.course-choice {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+}
+.course-choice + .holes {
+  margin-top: 17px;
+}
+.course-choice button {
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 12px 16px;
+  gap: 2px;
+  background: #071b1759;
+  font:
+    20px Georgia,
+    serif;
+}
+.course-choice button small {
+  font:
+    12px system-ui,
+    sans-serif;
+  color: var(--sage);
+}
+.inventory .attribution {
+  font-size: 11px;
+}
+.attribution a {
+  color: var(--sage);
+}
+.flight-game .hole-info {
+  display: grid;
+  gap: 7px;
+}
+.flight-game .match-status {
+  border-radius: 16px;
+  background: var(--mist);
+  font-variant-numeric: tabular-nums;
+}
+.flight-game .turn-score,
+.flight-game .match-totals {
+  justify-content: space-between;
+  padding: 10px 15px;
+  display: flex;
+  gap: 16px;
+}
+.flight-game .match-totals {
+  width: 100%;
+  background: #e1edc30e;
+  color: var(--sage);
+  font-size: 13px;
+}
+.match-totals kbd { margin-right: 4px; }
+.inventory.score-panel { width: min(500px, 94vw); }
+.match-card {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.match-card caption {
+  text-align: left;
+  margin: 0 0 16px;
+  color: var(--sage);
+}
+.match-card th, .match-card td {
+  padding: 7px 10px;
+  text-align: center;
+  border-bottom: 1px solid #ffffff15;
+  font-weight: 500;
+}
+.match-card th:first-child { text-align: left; }
+.match-card th span {
+  display: inline-block;
+  width: 2em;
+  color: var(--sage);
+}
+.match-card tr[aria-current] { background: #e1edc31c; }
+.match-card thead th { font-size: 12px; color: var(--sage); }
+.match-card tfoot tr:last-child > * {
+  background: var(--sage);
+  color: #18301f;
+  font-weight: 700;
+  font-size: 16px;
+}
+.turn-score strong { color: var(--sage); }
+.flight-game .invitation { bottom: 4%; }
+.flight-game .invitation h2 { font-size: 24px; }
+
+.flight-game .match-result {
+  bottom: 50%;
+  transform: translate(-50%, 50%);
+}
+.final-scores {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  margin: 18px 0 24px;
+}
+.final-scores > div {
+  display: grid;
+  gap: 5px;
+}
+.final-scores > div + div {
+  border-left: 1px solid #ffffff40;
+}
+.final-scores strong {
+  color: var(--sage);
+  font: normal 38px Georgia, serif;
 }

@@ -310,7 +310,7 @@ function SecretSpore({ game = false, onClick }) {
 }
 
 const GUIDE_HASH = '#flight';
-const GAME_HASH = '#homeward';
+const GAME_HASH = '#discgolf';
 
 function App() {
   const [timeOfDay, setTimeOfDay] = useState(() => {

@@ -1,3 +1,6 @@
+import { together } from './together';
+import { schoolyard } from './schoolyard';
+import { practice } from './practice';
 import * as T from 'three';
 import { createPhysics } from './physics';
 import { bag, ground, stanceHeight } from './course';
@@ -19,14 +22,32 @@ export function createFairway(host, pin, hole, finish, onSettled) {
   host.appendChild(renderer.domElement);
   const scene = new T.Scene();
   const camera = new T.PerspectiveCamera(48, 1, 0.05, 920);
-  scene.fog = new T.FogExp2([0x9bc4df, 0xe8d8b9, 0x9ebfdb][hole.theme], 0.00355);
+  scene.fog = new T.FogExp2([0x9bc4df, 0xe8d8b9, 0x9ebfdb][hole.theme], hole.height ? 0.009 : 0.00355);
+  // Tie golden hour to the hole so restarts and story scenes keep the same light.
+  const dusk = { 14: 0.12, 15: 0.3, 16: 0.52, 17: 0.76, 18: 1 }[hole.n] ?? 0;
+  const sun = vec(hole.theme === 1 ? -48 : 48, hole.theme === 2 ? 41 : 54, -22).normalize();
+  if (dusk) {
+    const [[x, z], [x1, z1]] = hole.district.exitPath;
+    sun
+      .set(x1 - x, 0, z - z1)
+      .normalize()
+      .setY(T.MathUtils.lerp(0.76, 0.14, dusk))
+      .normalize();
+    scene.fog.color.lerp(new T.Color(0xf1a477), dusk);
+  }
   const sky = new T.Mesh(
     new T.SphereGeometry(820, 32, 24),
     new T.ShaderMaterial({
+      uniforms: {
+        dusk: { value: dusk },
+        horizon: { value: dusk ? sun : vec(0.76, 0.75, -0.62).normalize() },
+      },
       side: T.BackSide,
       vertexShader:
         'varying vec3 dir; void main(){dir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
       fragmentShader: `varying vec3 dir;
+      uniform float dusk;
+      uniform vec3 horizon;
       float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
       float cloud(vec2 p){
         vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
@@ -37,16 +58,25 @@ export function createFairway(host, pin, hole, finish, onSettled) {
         vec3 c=mix(vec3(.68,.94,1.),vec3(.043,.38,.72),smoothstep(-.09,.59,d.y));
         vec2 p=d.xz/max(d.y,.02)*1.8;
         float haze=cloud(p)*.53+cloud(p*2.21)*.26+cloud(p*4.42)*.14+cloud(p*9.)*.07;
-        float sun=max(0.,dot(d,normalize(vec3(.76,.75,-.62))));
+        float sun=max(0.,dot(d,horizon));
         c=mix(c,vec3(1.,1.,.97),smoothstep(.49,.78,haze)*smoothstep(.02,.24,d.y));
-        gl_FragColor=vec4(c+vec3(1.,.84,.59)*(pow(sun,12.)*.36+pow(sun,350.)+pow(sun,4200.)*4.),1.);
+        c+=vec3(1.,.84,.59)*(pow(sun,12.)*.36+pow(sun,350.)+pow(sun,4200.)*4.);
+        vec3 evening=mix(vec3(1.,.37,.14),vec3(.21,.13,.35),smoothstep(.02,.46,d.y));
+        evening+=vec3(1.,.58,.23)*(pow(sun,50.)*.64+smoothstep(.9993,.9996,sun)*3.);
+        c=mix(c,evening,dusk);
+        gl_FragColor=vec4(c,1.);
         #include <colorspace_fragment>
       }`,
     }),
   );
-  scene.add(sky, new T.HemisphereLight(0xdcefff, 0xe3c596, 1.66));
+  // Carry the sunset into the shaded corridor on 18, even under dense crowns.
+  const ambient = new T.HemisphereLight(0xdcefff, 0xe3c596, 1.66);
+  ambient.color.lerp(new T.Color(0xffc2b1), dusk);
+  ambient.groundColor.lerp(new T.Color(0xe59d82), dusk);
+  scene.add(sky, ambient);
   const light = new T.DirectionalLight([0xffe6ba, 0xffda9b, 0xfff1d1][hole.theme], 3.28);
-  const sun = vec(hole.theme === 1 ? -48 : 48, hole.theme === 2 ? 41 : 54, -22).normalize();
+  light.color.lerp(new T.Color(0xff9854), dusk);
+  light.intensity = T.MathUtils.lerp(3.28, 2.45, dusk);
   const shadow = light.shadow;
   light.castShadow = true;
   Object.assign(shadow.camera, { left: -120, right: 120, bottom: -90, top: 90, near: 1, far: 360 });
@@ -94,10 +124,21 @@ export function createFairway(host, pin, hole, finish, onSettled) {
     return m;
   }
   const physics = createPhysics(hole);
-  const breeze = landscape(scene, hole, physics);
-  add(scene, box, 0x776148, 0, 0.01, 1, 2.35, 0.08, 4.35);
-  add(scene, box, 0x9a895b, 0, 0.05, 1, 2.28, 0.012, 4.24);
-  add(scene, box, 0xf2da99, 0, 0.059, -0.98, 2.24, 0.01, 0.05);
+  const sightline = new T.Plane();
+  renderer.localClippingEnabled = !!hole.height;
+  const breeze = landscape(scene, hole, physics, sightline);
+  function teePad(parent, depth) {
+    add(parent, box, 0x776148, 0, 0.05 - depth / 2, 1, 2.35, depth, 4.35);
+    add(parent, box, hole.height ? 0x42744c : 0x9a895b, 0, 0.05, 1, 2.28, 0.012, 4.24);
+    add(parent, box, 0xf2da99, 0, 0.059, -0.98, 2.24, 0.01, 0.05);
+  }
+  teePad(scene, 0.08);
+  if (hole.nextTee) {
+    const { x, y, z, yaw } = hole.nextTee;
+    const pad = group(scene, x, y, -z);
+    pad.rotation.y = yaw;
+    teePad(pad, 0.45);
+  }
   const basketY = ground(hole, hole.x, hole.z);
   const basket = group(scene, hole.x, basketY, -hole.z);
   const visitors =
@@ -147,7 +188,15 @@ export function createFairway(host, pin, hole, finish, onSettled) {
   add(basket, tube, steel, 0, 2.1, 0, 0.018, 0.94);
   const flag = add(basket, box, 0xff4819, 0.32, 2.4, 0, 0.64, 0.36, 0.02);
 
-  const pose = createGolfer(scene, group);
+  const player = createGolfer(scene, group);
+  let pose = player,
+    pair,
+    story,
+    computer = false,
+    paired;
+  if (hole.n === '8B') pair = together(scene, group, hole, player);
+  const playtime = hole.district && schoolyard(scene, hole);
+  const practicePutt = practice(scene, group, hole);
   const origin = vec(0, 0, 0);
   const navy = 0x122843,
     white = 0xfaf2da;
@@ -213,8 +262,17 @@ export function createFairway(host, pin, hole, finish, onSettled) {
     finale,
     settled = false,
     skip = false;
-  function configure(s, path, preview, lie) {
-    origin.set(lie.x, stanceHeight(hole, lie), -lie.z);
+  function configure(s, path, preview, lie, bot = false, playingTogether = bot) {
+    if (playingTogether) pair ||= together(scene, group, hole, player);
+    computer = bot;
+    paired = playingTogether;
+    pose = bot ? pair.companion : player;
+    pose.root.visible = true;
+    story = null;
+    pair?.begin(null);
+    disc.visible = true;
+    const release = s.straddle || lie;
+    origin.set(release.x, stanceHeight(hole, release), -release.z);
     settings = s;
     lieNow = lie;
     shot = path;
@@ -244,15 +302,33 @@ export function createFairway(host, pin, hole, finish, onSettled) {
     charge = 0;
   function animate(now) {
     frame = requestAnimationFrame(animate);
-    if (!settings) return;
+    if (!settings && !story) return;
     const idle = Math.max(0, now - clock) / 1000;
     breeze(idle);
+    playtime?.(idle);
+    practicePutt?.(idle, !!story);
+    if (story) {
+      const target = vec(0, 0, 0);
+      const complete = pair.draw(now, camera, target, skip);
+      camera.lookAt(target);
+      sky.position.copy(camera.position);
+      updateSun(target);
+      sightline.constant = 1000;
+      pin.hidden = true;
+      renderer.render(scene, camera);
+      if (!settled && (complete || skip)) {
+        settled = true;
+        onSettled(story);
+      }
+      return;
+    }
 
     const time = start === null ? 0 : Math.max(0, (now - start) / 1000);
     const delta = T.MathUtils.clamp((now - previous) * 0.001, 0, 0.1);
     previous = now;
     const spin = spinDirection(settings.style) === 'cw' ? 1 : -1;
     const yaw = (-settings.aim * pi) / 180;
+    pair?.idle(idle, computer, paired ? lieNow : null, delta);
     if (!finale) pose(origin, yaw, settings, idle, charge, time, hand, delta);
     flag.rotation.y = 0.19 * Math.sin(idle * 4);
     const flight = Math.max(0, time - RELEASE);
@@ -299,7 +375,7 @@ export function createFairway(host, pin, hole, finish, onSettled) {
       if (!ended) {
         ended = true;
         if (shot.result === 'Chains!') sound(shot.result);
-        finish(shot);
+        finish(shot, computer);
       }
       if (shot.result === 'Chains!') {
         chains.rotation.x = Math.sin(after * 30) * 0.32 * Math.exp(-after * 4);
@@ -310,6 +386,13 @@ export function createFairway(host, pin, hole, finish, onSettled) {
     const narrow = camera.aspect < 0.85;
     // Raise the view over downhill lips and leave space below the feet uphill.
     const overlook = putting ? 0 : T.MathUtils.smoothstep(-settings.pitch, 0, 8);
+    // Let the camera see over the ridge when looking back toward Erikslund.
+    const ridge =
+      hole.n === '2' && !putting
+        ? 1.95 *
+          T.MathUtils.smoothstep(Math.cos(yaw + (117 * pi) / 180), 0.75, 0.96) *
+          (1 - T.MathUtils.smoothstep(origin.length(), 0, 12))
+        : 0;
     const uphill = putting ? 0 : T.MathUtils.smoothstep(settings.pitch, 4, 16);
     const depth =
       (narrow ? 4.9 : 5.55) +
@@ -318,8 +401,8 @@ export function createFairway(host, pin, hole, finish, onSettled) {
       1.45 * uphill;
     cameraDepth = T.MathUtils.damp(cameraDepth ?? depth, depth, 14, delta);
     const base = vec(
-      narrow ? 0.06 : putting ? 1.32 : 0.48,
-      (narrow ? 2.2 : 1.97) + 1.65 * overlook,
+      narrow ? 0.06 : putting ? 1.32 * (settings.straddle?.side || 1) : 0.48,
+      (narrow ? 2.2 : 1.97) + 1.65 * overlook + ridge,
       cameraDepth,
     )
       .applyAxisAngle(up, yaw)
@@ -327,6 +410,7 @@ export function createFairway(host, pin, hole, finish, onSettled) {
     const target = vec(0, 1.85 + Math.tan(((settings.pitch - 4) * pi) / 180) * (10 - 5 * uphill), -8)
       .applyAxisAngle(up, yaw)
       .add(origin);
+    target.y += ridge * 0.5;
     const follow = ease(Math.min(flight / 0.54, 1));
     const chase = vec(0.4, 1.32, 3.48).applyAxisAngle(up, yaw).add(pos);
     camera.position.copy(base.lerp(chase, follow));
@@ -356,6 +440,17 @@ export function createFairway(host, pin, hole, finish, onSettled) {
       } else visitors.idle(idle);
     }
     updateSun(target);
+    if (hole.height) {
+      // Dense forest can put a tree between the player and the chase camera.
+      const forward = vec(0, 0, -1).applyAxisAngle(up, yaw);
+      const focus = origin.clone().lerp(pos, follow).addScaledVector(forward, -0.72);
+      sightline.setFromNormalAndCoplanarPoint(forward, focus);
+      // A long approach can put the ninth tee between the putt camera and Anna.
+      if (hole.nextTee && putting) {
+        const offset = pair.companion.root.position.clone().sub(origin);
+        if (offset.dot(forward) < -0.5 && Math.abs(offset.cross(forward).y) <= 2) pair.hidePractice();
+      }
+    }
     camera.lookAt(target);
     camera.updateMatrixWorld();
     sky.position.copy(camera.position);
@@ -368,6 +463,19 @@ export function createFairway(host, pin, hole, finish, onSettled) {
   frame = requestAnimationFrame(animate);
   return {
     configure,
+    flower(show) {
+      if (show) pair ||= together(scene, group, hole, player);
+      if (pair) pair.flower.visible = show;
+    },
+    story(next) {
+      if (next.watched && story?.kind === next.kind) return;
+      if (story === next) return;
+      pair ||= together(scene, group, hole, player);
+      story = next;
+      pair.begin(next);
+      settled = skip = false;
+      dots.visible = disc.visible = tail.visible = false;
+    },
     skipEnding() {
       skip = true;
     },

@@ -53,14 +53,17 @@ function sample(fore, charge, time) {
   return track[i].map((x, k) => blend(x, track[Math.min(20, i + 1)][k], frame - i));
 }
 
-export function createGolfer(scene, group) {
+export function createGolfer(scene, group, outfit = 'player') {
   const root = group(scene);
   const hip = joint(root, 'pelvis');
   const spine = joint(hip, 'spine', 0, 0.165);
   const head = joint(spine, 'head', 0, 0.523, -0.028);
+  const partner = outfit === 'partner';
+  const practice = outfit !== 'player';
   const cream = 0xffedc3,
     skin = 0xeaa168,
-    orange = 0xf8661a,
+    jacketColor = partner ? 0x65703d : practice ? 0x8898aa : 0xf8661a,
+    trim = partner ? 0x343927 : practice ? 0x243249 : 0xd34914,
     trousers = 0x191922,
     pink = 0xff69a6,
     gold = 0xdba042,
@@ -138,8 +141,9 @@ export function createGolfer(scene, group) {
     for (let u = 0; u < width; u++) {
       const dx = radius * Math.sin((2 * pi * (u + 0.5)) / width) - x;
       const front = Math.abs(u - width / 2) < 4;
-      let color = front ? 0x92321b : y < -0.059 ? 0xd34914 : orange;
+      let color = front ? 0x92321b : y < -0.059 ? 0xd34914 : jacketColor;
       if (y > 0.014 && Math.abs(dx) < 0.016) color = pink;
+      if (practice) color = front || y < -0.059 ? trim : jacketColor;
       const offset = (v * width + u) * 4;
       pixels[offset] = color >> 16;
       pixels[offset + 1] = color >> 8;
@@ -154,39 +158,45 @@ export function createGolfer(scene, group) {
   pattern.minFilter = T.LinearMipmapLinearFilter;
   pattern.magFilter = T.LinearFilter;
   pattern.needsUpdate = true;
-  const coat = garment(hip, spine, orange, jacket, 0.77);
+  const coat = garment(hip, spine, jacketColor, jacket, 0.77);
   coat.material = new T.MeshToonMaterial({ map: pattern });
   part(hip, trousers, 0, -0.047, 0, 0.202, 0.128, 0.153);
   const band = new T.CylinderGeometry(1, 1, 1, 32);
-  // A small crossbody bag with a rounded flap and snap.
-  const bag = group(hip, -0.151, -0.006, 0.145);
-  bag.rotation.set(0.04, -0.56, -0.12);
-  function panel(color, w, h, depth, y, z) {
-    const shape = new T.Shape();
-    shape.moveTo(-w, h);
-    shape.lineTo(-w, -h + 0.03);
-    shape.quadraticCurveTo(-w, -h, -w + 0.03, -h);
-    shape.lineTo(w - 0.03, -h);
-    shape.quadraticCurveTo(w, -h, w, -h + 0.03);
-    shape.lineTo(w, h);
-    shape.closePath();
-    part(
-      bag,
-      color,
-      0,
-      y,
-      z,
-      1,
-      1,
-      1,
-      new T.ExtrudeGeometry(shape, { depth, bevelThickness: 0.008, bevelSize: 0.008, bevelSegments: 3 }),
-    );
+  if (practice) {
+    const box = new T.BoxGeometry();
+    part(spine, trim, -0.103, 0.174, -0.144, 0.122, 0.139, 0.028, box);
+    part(spine, cream, -0.103, 0.154, -0.161, 0.027, 0.03, 0.004, box);
+  } else {
+    // A small crossbody bag with a rounded flap and snap.
+    const bag = group(hip, -0.151, -0.006, 0.145);
+    bag.rotation.set(0.04, -0.56, -0.12);
+    function panel(color, w, h, depth, y, z) {
+      const shape = new T.Shape();
+      shape.moveTo(-w, h);
+      shape.lineTo(-w, -h + 0.03);
+      shape.quadraticCurveTo(-w, -h, -w + 0.03, -h);
+      shape.lineTo(w - 0.03, -h);
+      shape.quadraticCurveTo(w, -h, w, -h + 0.03);
+      shape.lineTo(w, h);
+      shape.closePath();
+      part(
+        bag,
+        color,
+        0,
+        y,
+        z,
+        1,
+        1,
+        1,
+        new T.ExtrudeGeometry(shape, { depth, bevelThickness: 0.008, bevelSize: 0.008, bevelSegments: 3 }),
+      );
+    }
+    panel(0xde387b, 0.091, 0.067, 0.059, 0, -0.028);
+    panel(pink, 0.093, 0.04, 0.018, 0.028, 0.031);
+    part(bag, 0xffdbac, 0, 0.006, 0.059, 0.014, 0.014, 0.005);
   }
-  panel(0xde387b, 0.091, 0.067, 0.059, 0, -0.028);
-  panel(pink, 0.093, 0.04, 0.018, 0.028, 0.031);
-  part(bag, 0xffdbac, 0, 0.006, 0.059, 0.014, 0.014, 0.005);
   part(spine, skin, 0, 0.402, 0, 0.069, 0.135, 0.075);
-  part(spine, 0xd34914, 0, 0.37, 0, 0.114, 0.066, 0.108, band);
+  part(spine, trim, 0, 0.37, 0, 0.114, 0.066, 0.108, band);
 
   // Taper curved locks from a broad root to a fine, swept tip.
   function lock(parent, color, radius, points) {
@@ -216,58 +226,76 @@ export function createGolfer(scene, group) {
     V(0.03, -0.087, -0.139),
   );
   part(head, 0x994735, 0, 0, 0, 1, 1, 1, new T.TubeGeometry(smile, 10, 0.004, 6));
-  part(head, hair, 0, 0.065, 0.013, 0.151, 0.146, 0.164);
-  part(head, chestnut, 0, 0.015, 0.067, 0.142, 0.128, 0.117);
-  // Side part, long fringe and loose strands framing the ears.
-  for (let i = 0; i < 4; i++) {
-    const x = i * 0.048;
-    lock(head, [hair, light, hair, chestnut][i], 0.04, [
-      [0.068 - x * 0.47, 0.16, 0.005],
-      [0.05 - x, 0.154, -0.094],
-      [0.025 - x, 0.102, -0.143 + x * 0.3],
-      [-0.049 - x * 0.72, 0.014 - i * 0.008, -0.15 + x * 0.45],
-    ]);
-  }
-  for (const side of [-1, 1]) {
-    const x = (v) => side * v;
-    lock(head, hair, 0.044, [
-      [x(0.083), 0.139, -0.035],
-      [x(0.128), 0.076, -0.082],
-      [x(0.128), -0.044, -0.095],
-      [x(0.106), -0.253, -0.135],
-    ]);
-    lock(head, light, 0.019, [
-      [x(0.118), 0.113, -0.069],
-      [x(0.149), 0.031, -0.085],
-      [x(0.143), -0.205, -0.116],
-    ]);
-    for (let i = 0; i < 3; i++) {
-      const a = i * 0.55 + 0.25;
-      lock(head, [hair, light, hair][i], 0.031, [
-        [x(0.06), 0.16, 0.008],
-        [x(0.128 * Math.sin(a)), 0.114, 0.137 * Math.cos(a) + 0.019],
-        [x(0.135 * Math.sin(a)), 0.024, 0.15 * Math.cos(a) + 0.014],
-        [x(0.024 + i * 0.017), -0.087, 0.166],
+  const tail = joint(head, 'ponytail', 0, -0.061, 0.164);
+  if (practice) {
+    part(head, partner ? 0x252622 : 0x1e2e55, 0, 0.105, 0.01, 0.15, 0.163, 0.159);
+    part(head, partner ? 0x34352d : 0x253760, 0, 0.07, 0.008, 0.157, 0.066, 0.168, band);
+    part(head, 0x654738, 0, -0.106, -0.045, 0.098, 0.066, 0.102);
+    part(head, ink, 0, -0.012, -0.148, 0.047, 0.009, 0.009);
+    for (const side of [-1, 1]) {
+      part(head, skin, 0.122 * side, -0.026, 0, 0.023, 0.034, 0.02);
+      if (partner) {
+        part(head, ink, 0.053 * side, -0.021, -0.126, 0.012, 0.02, 0.009);
+        part(head, hair, 0.053 * side, 0.008, -0.125, 0.03, 0.006, 0.009);
+        continue;
+      }
+      part(head, ink, 0.062 * side, -0.019, -0.131, 0.061, 0.041, 0.023).rotation.y = -side * 0.31;
+      part(head, 0x627387, 0.07 * side, -0.009, -0.151, 0.024, 0.006, 0.004);
+      part(head, ink, 0.12 * side, -0.013, -0.058, 0.009, 0.01, 0.071);
+    }
+  } else {
+    part(head, hair, 0, 0.065, 0.013, 0.151, 0.146, 0.164);
+    part(head, chestnut, 0, 0.015, 0.067, 0.142, 0.128, 0.117);
+    // Side part, long fringe and loose strands framing the ears.
+    for (let i = 0; i < 4; i++) {
+      const x = i * 0.048;
+      lock(head, [hair, light, hair, chestnut][i], 0.04, [
+        [0.068 - x * 0.47, 0.16, 0.005],
+        [0.05 - x, 0.154, -0.094],
+        [0.025 - x, 0.102, -0.143 + x * 0.3],
+        [-0.049 - x * 0.72, 0.014 - i * 0.008, -0.15 + x * 0.45],
       ]);
     }
-    part(head, skin, 0.123 * side, -0.027, 0, 0.024, 0.036, 0.021);
-    part(head, gold, 0.139 * side, -0.055, 0.008, 0.01, 0.012, 0.011);
-    part(head, ink, 0.056 * side, -0.019, -0.126, 0.012, 0.023, 0.009);
-    part(head, cream, 0.057 * side, -0.011, -0.134, 0.004, 0.006, 0.004);
-    part(head, hair, 0.058 * side, 0.013, -0.124, 0.029, 0.006, 0.008).rotation.z = 0.1 * side;
-  }
-  const tail = joint(head, 'ponytail', 0, -0.061, 0.164);
-  part(tail, pink, 0, 0, 0, 0.061, 0.047, 0.048);
-  for (let i = -2; i <= 2; i++) {
-    lock(tail, [chestnut, hair, light, hair, chestnut][i + 2], 0.046, [
-      [i * 0.014, 0, 0.015],
-      [i * 0.034, -0.066, 0.068],
-      [i * 0.039, -0.19, 0.078],
-      [i * 0.03 + 0.018, -0.3 + 0.024 * Math.abs(i), 0.068],
-      [i * 0.046 + 0.035, -0.435 + 0.047 * Math.abs(i), 0.106 + i * 0.016],
-    ]);
-  }
+    for (const side of [-1, 1]) {
+      const x = (v) => side * v;
+      lock(head, hair, 0.044, [
+        [x(0.083), 0.139, -0.035],
+        [x(0.128), 0.076, -0.082],
+        [x(0.128), -0.044, -0.095],
+        [x(0.106), -0.253, -0.135],
+      ]);
+      lock(head, light, 0.019, [
+        [x(0.118), 0.113, -0.069],
+        [x(0.149), 0.031, -0.085],
+        [x(0.143), -0.205, -0.116],
+      ]);
+      for (let i = 0; i < 3; i++) {
+        const a = i * 0.55 + 0.25;
+        lock(head, [hair, light, hair][i], 0.031, [
+          [x(0.06), 0.16, 0.008],
+          [x(0.128 * Math.sin(a)), 0.114, 0.137 * Math.cos(a) + 0.019],
+          [x(0.135 * Math.sin(a)), 0.024, 0.15 * Math.cos(a) + 0.014],
+          [x(0.024 + i * 0.017), -0.087, 0.166],
+        ]);
+      }
+      part(head, skin, 0.123 * side, -0.027, 0, 0.024, 0.036, 0.021);
+      part(head, gold, 0.139 * side, -0.055, 0.008, 0.01, 0.012, 0.011);
+      part(head, ink, 0.056 * side, -0.019, -0.126, 0.012, 0.023, 0.009);
+      part(head, cream, 0.057 * side, -0.011, -0.134, 0.004, 0.006, 0.004);
+      part(head, hair, 0.058 * side, 0.013, -0.124, 0.029, 0.006, 0.008).rotation.z = 0.1 * side;
+    }
 
+    part(tail, pink, 0, 0, 0, 0.061, 0.047, 0.048);
+    for (let i = -2; i <= 2; i++) {
+      lock(tail, [chestnut, hair, light, hair, chestnut][i + 2], 0.046, [
+        [i * 0.014, 0, 0.015],
+        [i * 0.034, -0.066, 0.068],
+        [i * 0.039, -0.19, 0.078],
+        [i * 0.03 + 0.018, -0.3 + 0.024 * Math.abs(i), 0.068],
+        [i * 0.046 + 0.035, -0.435 + 0.047 * Math.abs(i), 0.106 + i * 0.016],
+      ]);
+    }
+  }
   const legs = [],
     arms = [];
   for (const side of [-1, 1]) {
@@ -300,9 +328,9 @@ export function createGolfer(scene, group) {
     );
     part(knee, 0x22222b, 0, -0.36, 0, 0.069, 0.046, 0.076, band);
     // White low tops with a flat sole, toe cap and laces.
-    part(ankle, 0xfafafa, 0, 0.009, -0.041, 0.081, 0.082, 0.143);
-    part(ankle, 0xfafafa, 0, -0.012, -0.143, 0.081, 0.05, 0.088);
-    part(ankle, 0xe5e6ec, 0, -0.056, -0.061, 0.087, 0.046, 0.176, band);
+    part(ankle, practice ? trim : 0xfafafa, 0, 0.009, -0.041, 0.081, 0.082, 0.143);
+    part(ankle, practice ? trim : 0xfafafa, 0, -0.012, -0.143, 0.081, 0.05, 0.088);
+    part(ankle, practice ? ink : 0xe5e6ec, 0, -0.056, -0.061, 0.087, 0.046, 0.176, band);
     for (let j = 0; j < 3; j++)
       part(ankle, 0xe0e3e8, 0, 0.077 - j * 0.013, -0.067 - j * 0.026, 0.048, 0.006, 0.007);
     legs.push({ thigh, knee, ankle });
@@ -312,7 +340,7 @@ export function createGolfer(scene, group) {
     garment(
       upper,
       elbow,
-      orange,
+      jacketColor,
       [
         [-0.62, 0],
         [-0.62, 0.052],
@@ -333,7 +361,7 @@ export function createGolfer(scene, group) {
       ],
       1.07,
     );
-    part(elbow, 0xd34914, 0, -0.285, 0, 0.058, 0.052, 0.061, band);
+    part(elbow, trim, 0, -0.285, 0, 0.058, 0.052, 0.061, band);
     part(wrist, skin, 0, -0.029, 0, 0.039, 0.065, 0.035);
     for (let k = 0; k < 4; k++) part(wrist, skin, (k - 1.5) * 0.017, -0.079, 0, 0.01, 0.034, 0.014);
     part(wrist, skin, -side * 0.032, -0.031, -0.027, 0.017, 0.045, 0.018);
@@ -356,24 +384,36 @@ export function createGolfer(scene, group) {
     const finish = T.MathUtils.clamp((time - RELEASE) / 0.12, 0, 1);
     const depth = 0.68 + 0.32 * charge;
     const rock = load * (1 - shift);
-    root.translateX(-0.235);
-    root.translateZ(1.095);
+    const side = settings.straddle?.side || 0;
+    root.translateX(side ? -side * 0.22 : -0.235);
+    root.translateZ(side ? 0.82 : 1.095);
     hip.position.set(
       0.035 * shift - 0.025 * rock,
       0.868 - 0.088 * rock * depth + 0.047 * shift + 0.003 * Math.sin(idle * 2.5),
       0.01 + 0.086 * rock * depth - 0.23 * shift,
     );
-    hip.rotation.y = 0.28 + 0.07 * shift;
+    if (side) hip.position.set(side * 0.07 * shift, 0.79 - 0.08 * rock + 0.025 * shift, -0.09 * shift);
+    hip.rotation.y = side ? 0 : 0.28 + 0.07 * shift;
     const bend = 0.12 + 0.18 * rock + (0.19 + 0.07 * depth) * shift;
     spine.rotation.set(-bend, 0.09 + 0.09 * shift, -0.04 * shift, 'ZXY');
     head.rotation.set(bend + (settings.pitch * pi) / 220, -0.38 - 0.13 * shift, 0.04 * shift);
     tail.rotation.set(-0.21 - 0.14 * rock + 0.1 * Math.sin(idle * 2.7), 0, 0.09 * Math.sin(idle * 2.1));
     const inv = hip.quaternion.clone().invert();
-    placeFoot(legs[1], 1, V(0.14, 0.088, -0.25), inv);
-    const kick = lift * (0.165 + 0.145 * charge);
-    placeFoot(legs[0], -1, V(-0.14, 0.088 + kick, 0.25 + kick * 0.52), inv);
-    legs[0].ankle.rotateY(0.55);
-    legs[0].ankle.rotateX(-lift * 0.91);
+    if (side) {
+      spine.rotation.z = -side * (0.19 + 0.12 * shift);
+      spine.rotation.y = 0;
+      head.rotation.y = 0;
+      head.rotation.z = -spine.rotation.z;
+      for (const sign of [-1, 1]) {
+        placeFoot(legs[sign === 1 ? 1 : 0], sign, V(sign * 0.43, 0.088, 0), inv);
+      }
+    } else {
+      placeFoot(legs[1], 1, V(0.14, 0.088, -0.25), inv);
+      const kick = lift * (0.165 + 0.145 * charge);
+      placeFoot(legs[0], -1, V(-0.14, 0.088 + kick, 0.25 + kick * 0.52), inv);
+      legs[0].ankle.rotateY(0.55);
+      legs[0].ankle.rotateX(-lift * 0.91);
+    }
     left.upper.rotation.set(-0.24 - 0.19 * shift, 0, -0.14);
     left.elbow.rotation.set(1.52 - 0.14 * shift, 0, 0.24);
 
@@ -523,7 +563,7 @@ export function createGolfer(scene, group) {
 
   // Travel in the rig's forward direction (-Z). Each heel stays planted for
   // half a stride, then follows a lifted return arc while the other leg bears weight.
-  function walk(position, heading, stride, gait, sit, cuddle, idle) {
+  function walk(position, heading, stride, gait, sit, cuddle, idle, reach = null) {
     root.position.copy(position);
     root.rotation.y = heading;
     const wave = Math.sin(stride) * gait;
@@ -542,6 +582,12 @@ export function createGolfer(scene, group) {
       -0.1 * cuddle,
     );
     tail.rotation.set(-0.18 + 0.085 * bounce, 0, 0.21 * wave + 0.07 * Math.sin(idle * 2));
+    if (reach) {
+      hip.position.y -= 0.39 * reach.amount;
+      hip.position.z += 0.12 * reach.amount;
+      spine.rotation.x -= 1.04 * reach.amount;
+      head.rotation.x += 0.3 * reach.amount;
+    }
     const inv = hip.quaternion.clone().invert();
     for (let i = 0; i < 2; i++) {
       const side = i * 2 - 1;
@@ -559,8 +605,16 @@ export function createGolfer(scene, group) {
       arm.wrist.quaternion.identity();
       const target = V(side * 0.29, -0.386 + 0.052 * fold, -side * 0.25 * Math.cos(stride) * gait - 0.085);
       target.lerp(V(side * 0.127, -0.052, -0.34), sit);
+      if (reach && side === (reach.arm ?? 1))
+        target.lerp(spine.worldToLocal(reach.target.clone()), reach.amount);
       solve(arm.upper, arm.elbow, target, V(side * 0.7, -0.25, 1), 0.322, 0.405);
     }
   }
-  return Object.assign(pose, { walk, root });
+  function reach(side, point, amount = 1) {
+    const arm = side === 1 ? right : left;
+    const grip = arm.wrist.localToWorld(V(0, -0.094, 0)).lerp(point, amount);
+    const target = spine.worldToLocal(grip);
+    solve(arm.upper, arm.elbow, target, V(side * 0.78, -0.52, 0.4), 0.322, 0.405);
+  }
+  return Object.assign(pose, { walk, root, reach });
 }
