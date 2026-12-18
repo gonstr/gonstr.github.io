@@ -1,25 +1,26 @@
 {
   "files": {
     "main.css": "/static/css/main.f3c2d9ad.css",
-    "main.js": "/static/js/main.8e28d9d0.js",
-    "static/css/170.03063c8b.chunk.css": "/static/css/170.03063c8b.chunk.css",
-    "static/js/170.c9fa4e47.chunk.js": "/static/js/170.c9fa4e47.chunk.js",
+    "main.js": "/static/js/main.6dff5b3a.js",
+    "static/css/410.e86ebfdf.chunk.css": "/static/css/410.e86ebfdf.chunk.css",
+    "static/js/410.385f308a.chunk.js": "/static/js/410.385f308a.chunk.js",
     "static/css/734.a45303ea.chunk.css": "/static/css/734.a45303ea.chunk.css",
     "static/js/734.4ec4bb6e.chunk.js": "/static/js/734.4ec4bb6e.chunk.js",
-    "static/js/64.7c4edd3d.chunk.js": "/static/js/64.7c4edd3d.chunk.js",
+    "static/js/64.39675603.chunk.js": "/static/js/64.39675603.chunk.js",
     "static/media/taby.bin": "/static/media/taby.420abce70c20d305fdd6.bin",
     "static/media/ginkgo.webp": "/static/media/ginkgo.56a480bf55a5182fe49b.webp",
+    "static/media/golf-menu.svg": "/static/media/golf-menu.03e62add00216509ca62.svg",
     "index.html": "/index.html",
     "main.f3c2d9ad.css.map": "/static/css/main.f3c2d9ad.css.map",
-    "main.8e28d9d0.js.map": "/static/js/main.8e28d9d0.js.map",
-    "170.03063c8b.chunk.css.map": "/static/css/170.03063c8b.chunk.css.map",
-    "170.c9fa4e47.chunk.js.map": "/static/js/170.c9fa4e47.chunk.js.map",
+    "main.6dff5b3a.js.map": "/static/js/main.6dff5b3a.js.map",
+    "410.e86ebfdf.chunk.css.map": "/static/css/410.e86ebfdf.chunk.css.map",
+    "410.385f308a.chunk.js.map": "/static/js/410.385f308a.chunk.js.map",
     "734.a45303ea.chunk.css.map": "/static/css/734.a45303ea.chunk.css.map",
     "734.4ec4bb6e.chunk.js.map": "/static/js/734.4ec4bb6e.chunk.js.map",
-    "64.7c4edd3d.chunk.js.map": "/static/js/64.7c4edd3d.chunk.js.map"
+    "64.39675603.chunk.js.map": "/static/js/64.39675603.chunk.js.map"
   },
   "entrypoints": [
     "static/css/main.f3c2d9ad.css",
-    "static/js/main.8e28d9d0.js"
+    "static/js/main.6dff5b3a.js"
   ]
 }
