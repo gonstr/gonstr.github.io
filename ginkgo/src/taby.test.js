@@ -294,3 +294,25 @@ test.each(['14', '15'])('the log on %s sits beyond the path even without a partn
     expect(crossesPath).toBe(true);
   }
 });
+
+test.each(['4', '6'])('David leaves at least a long putt on the replacement drive on %s', (n) => {
+  const hole = holes.find((h) => h.n === n);
+  const world = createPhysics(hole);
+  const mesh = groundMesh(hole);
+  world.terrain(mesh);
+  try {
+    for (const roll of [0.2, 0.5, 0.8]) {
+      const plan = chooseThrow(hole, { ...partnerRound(), retry: true }, () => roll, 'used');
+      world.start(plan, tee);
+      const early = world.advance(0.1, () => {});
+      expect(early.result).toBeUndefined();
+      const result = world.advance(13, () => {});
+      expect(result.points.slice(0, early.points.length)).toEqual(early.points);
+      expect(holed(result)).toBe(false);
+      expect(distance(hole, result.end)).toBeGreaterThanOrEqual(15);
+    }
+  } finally {
+    world.dispose();
+    mesh.dispose();
+  }
+});

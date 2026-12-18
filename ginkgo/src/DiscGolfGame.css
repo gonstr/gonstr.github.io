@@ -218,41 +218,51 @@
 }
 .meter {
   left: 50%;
-  top: 50%;
-  transform: translate(-50%, -50%);
-  width: 108px;
-  height: 108px;
+  bottom: max(14%, 91px);
+  transform: translateX(-50%);
+  width: min(92vw, clamp(224px, 36vh, 290px));
+  height: clamp(78px, 12.5vh, 103px);
   display: grid;
   align-content: center;
-  border-radius: 50%;
+  justify-items: center;
+  gap: 6px;
+  border: 1px solid #ffffff36;
+  border-radius: 55px;
   pointer-events: none;
-  text-align: center;
+  font-variant-numeric: tabular-nums;
 }
 .meter[role='meter'] {
-  width: clamp(136px, 28vmin, 210px);
-  height: auto;
-  aspect-ratio: 1;
-  background: transparent;
-  backdrop-filter: none;
-  border: 0;
-  align-content: end;
-  padding-bottom: 0;
-  text-shadow: 0 1px 4px #000, 0 0 8px #000;
+  grid-template-columns: 1fr 1fr;
+  align-items: baseline;
+  padding: 0 28px;
+}
+.meter[role='meter'] strong {
+  justify-self: start;
 }
 .meter[role='meter'] small {
-  margin-bottom: 24px;
+  justify-self: end;
   font-size: 12px;
 }
-.meter[role='meter'] svg {
+.power-track {
+  grid-column: 1 / -1;
   width: 100%;
-  filter: drop-shadow(0 1px 3px #000b);
+  height: 10px;
+  border-radius: 10px;
+  background: #ffffff33;
+  overflow: hidden;
+}
+.power-track span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--sage);
 }
 .meter[aria-valuenow='100'] {
   color: #ffebb0;
   box-shadow: 0 0 20px #ffdc7780;
 }
-.meter[aria-valuenow='100'] circle + circle {
-  stroke: #ffdc77;
+.meter[aria-valuenow='100'] .power-track span {
+  background: #ffdc77;
 }
 .meter.perfect-release {
   color: #fff1b6;
@@ -280,7 +290,7 @@
     content: '';
     position: absolute;
     inset: -2px;
-    border-radius: 50%;
+    border-radius: inherit;
     border: 2px solid #ffea9b;
     box-shadow: 0 0 12px #ffdc77aa;
     animation: perfect-ripple 600ms ease-out forwards;
@@ -300,18 +310,6 @@
 }
 .meter small {
   font-size: 10px;
-}
-.meter svg {
-  position: absolute;
-  inset: 0;
-  transform: rotate(-90deg);
-  fill: none;
-  stroke: #ffffff33;
-  stroke-width: 4px;
-}
-.meter circle + circle {
-  stroke: var(--sage);
-  stroke-linecap: round;
 }
 .notice,
 .summary {

@@ -401,11 +401,14 @@ export function createGolfer(scene, group, outfit = 'player') {
   // front thigh. Keep the arm on the basket line through the wrist pop.
   function puttPose(origin, yaw, settings, idle, charge, time, hand) {
     const load = blend(ease(charge / 0.48), 1, ease(time / 0.12));
-    const shift = ease((time - 0.105) / 0.32);
-    const lift = ease((time - 0.22) / 0.29);
+    // Hold the finish for a beat, then settle the rear foot and lower the arms.
+    const recover = ease((time - RELEASE - 1.1) / 0.6);
+    const transfer = ease((time - 0.105) / 0.32);
+    const shift = transfer * (1 - recover);
+    const lift = ease((time - 0.22) / 0.29) * (1 - recover);
     const finish = T.MathUtils.clamp((time - RELEASE) / 0.12, 0, 1);
     const depth = 0.68 + 0.32 * charge;
-    const rock = load * (1 - shift);
+    const rock = load * (1 - transfer);
     const side = settings.straddle?.side || 0;
     root.translateX(side ? -side * 0.22 : -0.235);
     root.translateZ(side ? 0.82 : 1.095);
@@ -460,6 +463,16 @@ export function createGolfer(scene, group, outfit = 'player') {
         right.elbow.getWorldQuaternion(new T.Quaternion()).invert(),
       );
       right.wrist.quaternion.slerp(new T.Quaternion().setFromUnitVectors(down, localDirection), ease(finish));
+    }
+    if (recover > 0) {
+      for (const [arm, sign] of [[left, -1], [right, 1]]) {
+        const upper = arm.upper.quaternion.clone();
+        const elbow = arm.elbow.quaternion.clone();
+        solve(arm.upper, arm.elbow, V(sign * 0.29, -0.386, -0.085), V(sign * 0.7, -0.25, 1), 0.322, 0.405);
+        arm.upper.quaternion.slerp(upper, 1 - recover);
+        arm.elbow.quaternion.slerp(elbow, 1 - recover);
+      }
+      right.wrist.quaternion.slerp(new T.Quaternion(), recover);
     }
     right.wrist.localToWorld(hand.set(0, -0.094, 0));
   }

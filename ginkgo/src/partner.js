@@ -1,5 +1,5 @@
 import { david, matchFor } from './matches';
-import { aimPutt, distance, simulate, stance, tee } from './course';
+import { longPuttDistance, aimPutt, distance, simulate, stance, tee } from './course';
 
 export const holed = (result) => result?.result === 'Chains!';
 export function partnerRound(opens = true, flower = false) {
@@ -37,10 +37,10 @@ export function finishThrow(entry, result, computer, freePlay, hole, roll = Math
         ? ['That tree moved. I’m throwing again!', 'That tree wasn’t there yesterday. I’m throwing again.']
         : []),
     ];
-    return { ...entry, retry: lines[Math.floor(roll * lines.length)] };
+    return { ...entry, partner: { ...entry.partner, retry: true }, retry: lines[Math.floor(roll * lines.length)] };
   }
   const next = computer
-    ? { ...entry, partner: { ...entry.partner, throws: entry.partner.throws + 1, last: result } }
+    ? { ...entry, partner: { ...entry.partner, retry: false, throws: entry.partner.throws + 1, last: result } }
     : { ...entry, throws: entry.throws + 1, history: freePlay ? [result] : [...entry.history, result] };
   if (!next.partner) return next;
 
@@ -192,7 +192,8 @@ export function chooseThrow(h, partner, random = Math.random, rethrowHole) {
       const offset = h.n === '4' ? 12.5 : 19;
       return { ...base, trick: true, disc, style, aim: base.aim + offset, pitch: base.pitch + pitch, power };
     }
-    return release({ ...base, disc, style, aim: base.aim + aim, pitch: base.pitch + pitch, power });
+    const plan = release({ ...base, disc, style, aim: base.aim + aim, pitch: base.pitch + pitch, power });
+    return partner.retry ? { ...plan, minRemaining: longPuttDistance } : plan;
   }
   const route = routes[h.n]?.[partner.throws];
   if (route && (!partner.throws || (d > 42 && d < 87))) {

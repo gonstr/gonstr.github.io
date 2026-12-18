@@ -77,6 +77,16 @@ test.each([0.1, 0.3, 0.65, 1])('putt at %s charge dips, transfers weight and fin
   frame(RELEASE + 0.15);
   expect(grip.y).toBeGreaterThan(1.5);
   expect(joint('ankle-1').y).toBeGreaterThan(rear.y + 0.14);
+  const finish = grip.clone();
+  frame(RELEASE + 1);
+  expect(grip.distanceTo(finish)).toBeLessThan(0.01);
+  frame(RELEASE + 1.4);
+  const halfway = grip.y;
+  expect(halfway).toBeLessThan(finish.y);
+  frame(RELEASE + 1.8);
+  expect(grip.y).toBeLessThan(halfway);
+  expect(grip.y).toBeLessThan(1);
+  expect(joint('ankle-1').distanceTo(rear)).toBeLessThan(0.02);
 });
 
 test('the practice golfer misses, collects the putter and repeats only on Täby 2', () => {

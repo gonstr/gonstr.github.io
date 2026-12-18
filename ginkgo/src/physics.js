@@ -147,7 +147,7 @@ export function createPhysics(h, random = Math.random) {
     }
   }
   let disc, flight, lie, shot, hit, rest, step, brush, lastSound;
-  function start(settings, origin) {
+  function resetFlight(settings, origin) {
     if (disc) world.removeRigidBody(disc);
     lie = origin;
     flight = launch(h, settings, lie);
@@ -275,9 +275,44 @@ export function createPhysics(h, random = Math.random) {
       shot.travel = distance(lie, p);
     }
   }
+  // Test restricted bot shots against the live colliders, then play back the
+  // accepted trajectory so a second bounce or chain roll cannot change the lie.
+  let playback;
+  function start(settings, origin) {
+    playback = null;
+    if (!settings.minRemaining) return resetFlight(settings, origin);
+    const miss = shot;
+    const sounds = [];
+    const record = (event) => sounds.push({ event, step });
+    for (let power = settings.power; ; power = Math.max(0, power - 5)) {
+      sounds.length = 0;
+      resetFlight({ ...settings, power }, origin);
+      while (!shot.result) tick(record);
+      if (shot.result !== 'Chains!' && distance(h, shot.end) >= settings.minRemaining) {
+        playback = { shot, sounds };
+        return;
+      }
+      if (!power) {
+        // On a steep downhill lie even minimum power can roll onto the green.
+        // The discarded drive already cleared the distance limit.
+        if (miss?.end && distance(h, miss.end) >= settings.minRemaining) {
+          playback = { shot: { ...miss, settings }, sounds: [] };
+          return;
+        }
+        throw new Error('No legal rethrow from this lie');
+      }
+    }
+  }
   return {
     start,
     advance(time, sound) {
+      if (playback) {
+        const { shot: recorded, sounds } = playback;
+        const frame = Math.floor(time / stepTime);
+        while (sounds.length && sounds[0].step <= frame) sound(sounds.shift().event);
+        if (frame >= recorded.points.length - 1) return recorded;
+        return { settings: recorded.settings, points: recorded.points.slice(0, frame + 1), travel: 0 };
+      }
       while (!shot.result && step < Math.floor(time / stepTime)) tick(sound);
       return shot;
     },

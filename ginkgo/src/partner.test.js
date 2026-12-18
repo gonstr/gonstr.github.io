@@ -139,6 +139,8 @@ test.each([0.1, 0.9])('David declares exactly one free rethrow per match (%s)', 
       planned = 'used';
       const replacement = chooseThrow(hole, result.partner, () => 0.5, planned);
       expect(replacement.trick).toBeUndefined();
+      expect(replacement.minRemaining).toBe(15);
+      expect(chooseThrow(hole, entry.partner, () => 0.5, planned).minRemaining).toBeUndefined();
       expect(finishThrow(entry, { ...drive, settings: replacement }, true, true, hole).partner.throws).toBe(
         1,
       );

@@ -1177,10 +1177,6 @@ function Round({ onClose, saved, panel, setPanel, taby, terrainError, setTerrain
               </footer>
               {charging && (
                 <div className="meter" role="meter" aria-label="Throw power" aria-valuenow={power}>
-                  <svg viewBox="0 0 100 100">
-                    <circle cx="50" cy="50" r="46" />
-                    <circle cx="50" cy="50" r="46" pathLength="100" strokeDasharray={power + ' 100'} />
-                  </svg>
                   <strong>{power}%</strong>
                   <small>
                     {power === 100
@@ -1189,6 +1185,9 @@ function Round({ onClose, saved, panel, setPanel, taby, terrainError, setTerrain
                         ? Math.round(shot.travel) + ' m'
                         : 'Release'}
                   </small>
+                  <span className="power-track">
+                    <span style={{ width: power + '%' }} />
+                  </span>
                 </div>
               )}
             </>

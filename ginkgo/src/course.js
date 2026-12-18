@@ -185,13 +185,14 @@ export function lineUp(h, lie) {
   const goal = landingArea(h, lie);
   return (Math.atan2(goal.x - lie.x, goal.z - lie.z) * 180) / Math.PI;
 }
+export const longPuttDistance = 15;
 export function putting(h, lie) {
   return distance(h, lie) <= 18;
 }
 // A single figure-eight sweep through the sweet spot. With distance the
 // target tightens and the dot crosses it faster. Each crossing is dead centre.
 export function puttTarget(meters, ms) {
-  const difficulty = clamp((meters - 2) / 13, 0, 1);
+  const difficulty = clamp((meters - 2) / (longPuttDistance - 2), 0, 1);
   const phase = (ms * Math.PI) / (1060 - 420 * difficulty);
   const x = -Math.cos(phase),
     y = 0.33 * Math.sin(2 * phase);

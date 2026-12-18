@@ -1,3 +1,4 @@
+import { followPutt, puttView } from './puttCamera';
 import { trailLog } from './pairMoments';
 import { together } from './together';
 import { schoolyard } from './schoolyard';
@@ -264,6 +265,11 @@ export function createFairway(host, pin, hole, finish, onSettled) {
     finale,
     settled = false,
     skip = false;
+  let view;
+  const terrain = (x, z) => ground(hole, x, z);
+  function framePutt() {
+    view = puttView(origin, basket.position, camera, settings.straddle?.side || 1, terrain);
+  }
   function configure(s, path, preview, lie, bot = false, playingTogether = bot) {
     if (playingTogether) pair ||= together(scene, group, hole, player);
     computer = bot;
@@ -276,6 +282,7 @@ export function createFairway(host, pin, hole, finish, onSettled) {
     const release = s.straddle || lie;
     origin.set(release.x, stanceHeight(hole, release), -release.z);
     settings = s;
+    if (s.style === 'PUTT') framePutt();
     lieNow = lie;
     shot = path;
     start = null;
@@ -295,6 +302,7 @@ export function createFairway(host, pin, hole, finish, onSettled) {
     camera.setViewOffset(w, h, 0, h * (h < 570 ? 0.11 : 0.013), w, h);
     camera.updateProjectionMatrix();
     renderer.setSize(w, h);
+    if (settings?.style === 'PUTT') framePutt();
   }
   const observer = new ResizeObserver(resize);
   observer.observe(host);
@@ -385,42 +393,49 @@ export function createFairway(host, pin, hole, finish, onSettled) {
         disc.rotation.z *= Math.max(0, 1 - after * 4);
       } else disc.position.y = p.y;
     }
-    const narrow = camera.aspect < 0.85;
-    // Raise the view over downhill lips and leave space below the feet uphill.
-    const overlook = putting ? 0 : T.MathUtils.smoothstep(-settings.pitch, 0, 8);
-    // Let the camera see over the ridge when looking back toward Erikslund.
-    const ridge =
-      hole.n === '2' && !putting
-        ? 1.95 *
-          T.MathUtils.smoothstep(Math.cos(yaw + (117 * pi) / 180), 0.75, 0.96) *
-          (1 - T.MathUtils.smoothstep(origin.length(), 0, 12))
-        : 0;
-    const uphill = putting ? 0 : T.MathUtils.smoothstep(settings.pitch, 4, 16);
-    const depth =
-      (narrow ? 4.9 : 5.55) +
-      (putting ? 1.4 : settings.style === 'RHFH' ? 0 : 0.9) +
-      1.2 * overlook +
-      1.45 * uphill;
-    cameraDepth = T.MathUtils.damp(cameraDepth ?? depth, depth, 14, delta);
-    const base = vec(
-      narrow ? 0.06 : putting ? 1.32 * (settings.straddle?.side || 1) : 0.48,
-      (narrow ? 2.2 : 1.97) + 1.65 * overlook + ridge,
-      cameraDepth,
-    )
-      .applyAxisAngle(up, yaw)
-      .add(origin);
-    const target = vec(0, 1.85 + Math.tan(((settings.pitch - 4) * pi) / 180) * (10 - 5 * uphill), -8)
-      .applyAxisAngle(up, yaw)
-      .add(origin);
-    target.y += ridge * 0.5;
     const follow = ease(Math.min(flight / 0.54, 1));
-    const chase = vec(0.4, 1.32, 3.48).applyAxisAngle(up, yaw).add(pos);
-    camera.position.copy(base.lerp(chase, follow));
-    target.lerp(vec(0, -0.22, -1.38).applyAxisAngle(up, yaw).add(pos), follow);
-    camera.position.y = Math.max(
-      camera.position.y,
-      ground(hole, camera.position.x, -camera.position.z) + 0.55,
-    );
+    let target;
+    if (putting) {
+      const shotView = followPutt(view, basket.position, disc.position, follow, terrain);
+      camera.position.copy(shotView.position);
+      target = shotView.target;
+    } else {
+      const narrow = camera.aspect < 0.85;
+      // Raise the view over downhill lips and leave space below the feet uphill.
+      const overlook = T.MathUtils.smoothstep(-settings.pitch, 0, 8);
+      // Let the camera see over the ridge when looking back toward Erikslund.
+      const ridge =
+        hole.n === '2'
+          ? 1.95 *
+            T.MathUtils.smoothstep(Math.cos(yaw + (117 * pi) / 180), 0.75, 0.96) *
+            (1 - T.MathUtils.smoothstep(origin.length(), 0, 12))
+          : 0;
+      const uphill = T.MathUtils.smoothstep(settings.pitch, 4, 16);
+      const depth =
+        (narrow ? 4.9 : 5.55) +
+        (settings.style === 'RHFH' ? 0 : 0.9) +
+        1.2 * overlook +
+        1.45 * uphill;
+      cameraDepth = T.MathUtils.damp(cameraDepth ?? depth, depth, 14, delta);
+      const base = vec(
+        narrow ? 0.06 : 0.48,
+        (narrow ? 2.2 : 1.97) + 1.65 * overlook + ridge,
+        cameraDepth,
+      )
+        .applyAxisAngle(up, yaw)
+        .add(origin);
+      target = vec(0, 1.85 + Math.tan(((settings.pitch - 4) * pi) / 180) * (10 - 5 * uphill), -8)
+        .applyAxisAngle(up, yaw)
+        .add(origin);
+      target.y += ridge * 0.5;
+      const chase = vec(0.4, 1.32, 3.48).applyAxisAngle(up, yaw).add(pos);
+      camera.position.copy(base.lerp(chase, follow));
+      target.lerp(vec(0, -0.22, -1.38).applyAxisAngle(up, yaw).add(pos), follow);
+      camera.position.y = Math.max(
+        camera.position.y,
+        ground(hole, camera.position.x, -camera.position.z) + 0.55,
+      );
+    }
     if (visitors) {
       const scored = moving && ended && shot.result === 'Chains!';
       const elapsed = flight - shot.duration - 0.9;
