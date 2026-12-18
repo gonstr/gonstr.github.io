@@ -290,7 +290,7 @@ export function stance(hole, lie, old = defaults) {
 // free air. Only the physics world resolves contact with the scenery.
 export const DT = 1 / 120;
 export const flightSteps = 12 / DT;
-export const perfectBonus = 20;
+export const perfectBonus = 5;
 
 // A normal charge takes 1.5 seconds. Null cancels the throw until a fresh press.
 export function chargePower(elapsedMs) {

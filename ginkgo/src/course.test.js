@@ -133,13 +133,13 @@ test('the perfect window lasts 120 ms and holding longer cancels', () => {
   expect(chargePower(5000)).toBeNull();
 });
 
-test('only perfect throws gain 20% power, with no boost to putts', () => {
+test('only perfect throws gain 5% power, with no boost to putts', () => {
   const speed = (style, power) => launch(holes[0], { ...defaults, style, power }, tee).speed;
   for (const style of ['RHBH', 'RHFH']) {
     const base = speed(style, 0);
     const full = 2 * (speed(style, 50) - base);
     expect(speed(style, 99)).toBeCloseTo(base + 0.99 * full);
-    expect(speed(style, 100)).toBeCloseTo(base + 1.2 * full);
+    expect(speed(style, 100)).toBeCloseTo(base + 1.05 * full);
   }
   expect(speed('PUTT', 100)).toBe(22);
 });
