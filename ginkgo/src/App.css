@@ -398,13 +398,6 @@ body {
   width: min(88vw, 32rem);
   padding: 2rem 0;
 }
-.landing h1 {
-  margin: 0 0 1rem;
-  font-size: 1rem;
-  text-transform: uppercase;
-  letter-spacing: .18em;
-  color: #b9d5bd;
-}
 .landing a {
   display: flex;
   justify-content: space-between;

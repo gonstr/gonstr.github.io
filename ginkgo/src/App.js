@@ -333,7 +333,6 @@ function App() {
   return (
     <main className="landing">
       <section>
-        <h1>Gonstr</h1>
         <a href="/discgolf/">
           <span>Disc golf</span>
           <span aria-hidden="true">→</span>
