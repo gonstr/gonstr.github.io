@@ -618,7 +618,6 @@ function Round({ onClose, saved, panel, setPanel, taby, terrainError, setTerrain
     panel,
   ]);
   function clearPress() {
-    clearTimeout(pointer.current?.timer);
     pointer.current = null;
   }
   function cancel() {
@@ -798,7 +797,7 @@ function Round({ onClose, saved, panel, setPanel, taby, terrainError, setTerrain
       }
       if (e.code === 'Space') {
         e.preventDefault();
-        if (!e.repeat && !pointer.current) begin();
+        if (!e.repeat) begin();
         return;
       }
       if (putt) return;
@@ -863,24 +862,15 @@ function Round({ onClose, saved, panel, setPanel, taby, terrainError, setTerrain
     }
     e.currentTarget.setPointerCapture(e.pointerId);
     clearPress();
-    const press = { x: e.clientX, y: e.clientY, aim, pitch, drag: false };
-    pointer.current = press;
-    // Give an aiming drag time to start before showing the power meter.
-    if (e.pointerType === 'mouse' && e.button === 0) {
-      press.timer = setTimeout(begin, 220);
-    }
+    pointer.current = { x: e.clientX, y: e.clientY, aim, pitch, drag: false };
   }
   function move(e) {
     const p = pointer.current;
     if (!p) return;
     const x = e.clientX - p.x,
       y = e.clientY - p.y;
-    if (!p.drag && Math.hypot(x, y) < (charge.current ? 14 : 5)) return;
-    if (!p.drag) {
-      cancel();
-      pointer.current = p;
-      p.drag = true;
-    }
+    if (charge.current || (!p.drag && Math.hypot(x, y) < 5)) return;
+    p.drag = true;
     update({ aim: p.aim + x * 0.18, pitch: clamp(p.pitch - y * 0.1, -18, 32) });
   }
   function leanButton(dir, label) {
@@ -920,15 +910,9 @@ function Round({ onClose, saved, panel, setPanel, taby, terrainError, setTerrain
         onContextMenu={(e) => e.preventDefault()}
         onPointerDown={press}
         onPointerMove={move}
-        onPointerUp={() => {
-          if (!pointer.current) return;
-          clearPress();
-          release();
-        }}
-        onLostPointerCapture={() => {
-          if (pointer.current) cancel();
-        }}
-        onPointerCancel={cancel}
+        onPointerUp={clearPress}
+        onLostPointerCapture={clearPress}
+        onPointerCancel={clearPress}
       />
       <div
         className="basket-pin"
@@ -1176,15 +1160,16 @@ function Round({ onClose, saved, panel, setPanel, taby, terrainError, setTerrain
                       </button>
                       <button
                         className="hold"
-                        title="Drag to aim · Hold mouse or Space · Keep holding to cancel"
+                        title="Drag to aim · Hold Space · Keep holding to cancel"
                         onPointerDown={(e) => {
+                          if (e.pointerType === 'mouse') return;
                           e.currentTarget.setPointerCapture(e.pointerId);
                           begin();
                         }}
-                        onPointerUp={release}
+                        onPointerUp={(e) => e.pointerType !== 'mouse' && release()}
                         onPointerCancel={cancel}
                       >
-                        {charging ? 'Release' : 'Hold to throw'}
+                        {charging ? 'Release' : 'Hold Space to throw'}
                       </button>
                     </>
                   )}
