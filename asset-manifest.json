@@ -1,9 +1,9 @@
 {
   "files": {
     "main.css": "/static/css/main.378a43ac.css",
-    "main.js": "/static/js/main.5d493491.js",
-    "static/css/696.5220bf1d.chunk.css": "/static/css/696.5220bf1d.chunk.css",
-    "static/js/696.dad397bb.chunk.js": "/static/js/696.dad397bb.chunk.js",
+    "main.js": "/static/js/main.b1c43dae.js",
+    "static/css/696.bdf74b3f.chunk.css": "/static/css/696.bdf74b3f.chunk.css",
+    "static/js/696.757c2e4e.chunk.js": "/static/js/696.757c2e4e.chunk.js",
     "static/css/200.6f5d0a2d.chunk.css": "/static/css/200.6f5d0a2d.chunk.css",
     "static/js/200.89ad7b18.chunk.js": "/static/js/200.89ad7b18.chunk.js",
     "static/js/222.cb67008c.chunk.js": "/static/js/222.cb67008c.chunk.js",
@@ -12,15 +12,15 @@
     "static/media/golf-menu.svg": "/static/media/golf-menu.03e62add00216509ca62.svg",
     "index.html": "/index.html",
     "main.378a43ac.css.map": "/static/css/main.378a43ac.css.map",
-    "main.5d493491.js.map": "/static/js/main.5d493491.js.map",
-    "696.5220bf1d.chunk.css.map": "/static/css/696.5220bf1d.chunk.css.map",
-    "696.dad397bb.chunk.js.map": "/static/js/696.dad397bb.chunk.js.map",
+    "main.b1c43dae.js.map": "/static/js/main.b1c43dae.js.map",
+    "696.bdf74b3f.chunk.css.map": "/static/css/696.bdf74b3f.chunk.css.map",
+    "696.757c2e4e.chunk.js.map": "/static/js/696.757c2e4e.chunk.js.map",
     "200.6f5d0a2d.chunk.css.map": "/static/css/200.6f5d0a2d.chunk.css.map",
     "200.89ad7b18.chunk.js.map": "/static/js/200.89ad7b18.chunk.js.map",
     "222.cb67008c.chunk.js.map": "/static/js/222.cb67008c.chunk.js.map"
   },
   "entrypoints": [
     "static/css/main.378a43ac.css",
-    "static/js/main.5d493491.js"
+    "static/js/main.b1c43dae.js"
   ]
 }
