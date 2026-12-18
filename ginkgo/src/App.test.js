@@ -32,7 +32,7 @@ test('the landing page only links to public disc golf, even with the old game ha
 
 test('public play offers solo and multiplayer without special modes', async () => {
   await visit('/discgolf/#discgolf');
-  expect(host).not.toHaveTextContent('Made especially for Anna');
+  expect(host).not.toHaveTextContent('Two special modes made for Anna');
   expect(host).toHaveTextContent('Singleplayer');
   expect(host).toHaveTextContent('Local multiplayer');
   expect(host).toHaveTextContent('Online multiplayer');
@@ -51,14 +51,14 @@ test('the red spore opens only the two special courses and the guide stays separ
   await act(async () => { game.click(); });
   expect(window.location.hash).toBe('#discgolf');
   expect(host.querySelector('.golf-choices h1')).toHaveTextContent(/^Disc Golf/);
-  expect(host.querySelector('.golf-dedication')).toHaveTextContent('Made especially for Anna');
+  expect(host.querySelector('.golf-dedication')).toHaveTextContent('Two special modes made for Anna');
   const choices = host.querySelectorAll('.golf-choice');
   expect(choices).toHaveLength(2);
-  expect(choices[0]).toHaveTextContent(/Challenge mode.*Homeward · 9 holes/);
-  expect(choices[1]).toHaveTextContent(/Story mode.*Täby Disc Golf · 18 holes/);
+  expect(choices[0]).toHaveTextContent(/Shot Challenges.*Homeward · 9 holes/);
+  expect(choices[1]).toHaveTextContent(/A Disc Golf Story.*Täby Disc Golf · 18 holes/);
   const link = host.querySelector('.golf-choices a');
   expect(link).toHaveAttribute('href', '/discgolf/');
-  expect(link).toHaveTextContent('Play solo or multiplayer');
+  expect(link).toHaveTextContent('Play regular Disc Golf →');
   act(() => {
     window.history.replaceState(null, '', '/ginko/');
     window.dispatchEvent(new Event('hashchange'));

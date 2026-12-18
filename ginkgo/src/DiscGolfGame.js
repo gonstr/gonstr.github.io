@@ -372,7 +372,7 @@ export default function DiscGolfGame({ onClose, special = false }) {
           </button>
           <h1>
             {special ? 'Disc Golf' : showModes ? 'Disc golf' : 'Choose a course'}
-            {special && <span className="golf-dedication">Made especially for Anna</span>}
+            {special && <span className="golf-dedication">Two special modes made for Anna</span>}
           </h1>
           {showModes ? (
             <>
@@ -392,14 +392,14 @@ export default function DiscGolfGame({ onClose, special = false }) {
             <>
               <button className="golf-choice" autoFocus onClick={() => play('homeward')}>
                 <span>
-                  {special ? 'Challenge mode' : 'Homeward'}
+                  {special ? 'Shot Challenges' : 'Homeward'}
                   <small>{special ? 'Homeward · 9 holes' : `9 holes · ${playType}`}</small>
                 </span>
                 <Icon name="arrow" />
               </button>
               <button className="golf-choice" onClick={() => play('taby')}>
                 <span>
-                  {special ? 'Story mode' : 'Täby Disc Golf'}
+                  {special ? 'A Disc Golf Story' : 'Täby Disc Golf'}
                   <small>{special ? 'Täby Disc Golf · 18 holes' : `18 holes · ${playType}`}</small>
                 </span>
                 <Icon name="arrow" />
@@ -407,7 +407,7 @@ export default function DiscGolfGame({ onClose, special = false }) {
             </>
           )}
           {special && (
-            <a className="public-golf-link" href="/discgolf/">Play solo or multiplayer</a>
+            <a className="public-golf-link" href="/discgolf/">Play regular Disc Golf →</a>
           )}
         </section>
       </div>
