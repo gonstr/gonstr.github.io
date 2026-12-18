@@ -763,7 +763,17 @@
   color: #122c25;
   background: var(--sage);
 }
-.golf-choices button:focus-visible {
+.public-golf-link {
+  display: inline-block;
+  padding: 12px 0;
+  font: 500 15px/1.4 system-ui, sans-serif;
+  color: #fff9e9;
+  text-underline-offset: 4px;
+}
+.public-golf-link:hover {
+  color: var(--sage);
+}
+.golf-choices :focus-visible {
   outline: 2px solid #ffda87;
   outline-offset: 3px;
 }

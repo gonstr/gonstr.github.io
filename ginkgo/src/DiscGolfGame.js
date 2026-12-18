@@ -370,7 +370,7 @@ export default function DiscGolfGame({ onClose, special = false }) {
           <button className="menu-back" onClick={back}>
             <Icon name={main ? 'close' : 'arrow'} /> {main ? 'Close' : 'Main menu'}
           </button>
-          <h1>{showModes ? 'Disc golf' : 'Choose a course'}</h1>
+          <h1>{special ? 'Choose a mode' : showModes ? 'Disc golf' : 'Choose a course'}</h1>
           {showModes ? (
             <>
               <button className="golf-choice" autoFocus onClick={() => setScreen('courses')}>
@@ -388,14 +388,23 @@ export default function DiscGolfGame({ onClose, special = false }) {
           ) : (
             <>
               <button className="golf-choice" autoFocus onClick={() => play('homeward')}>
-                <span>Homeward<small>9 holes · {special ? 'Challenge mode' : playType}</small></span>
+                <span>
+                  {special ? 'Challenge mode' : 'Homeward'}
+                  <small>{special ? 'Homeward · 9 holes' : `9 holes · ${playType}`}</small>
+                </span>
                 <Icon name="arrow" />
               </button>
               <button className="golf-choice" onClick={() => play('taby')}>
-                <span>Täby Disc Golf<small>18 holes · {special ? 'Story mode' : playType}</small></span>
+                <span>
+                  {special ? 'Story mode' : 'Täby Disc Golf'}
+                  <small>{special ? 'Täby Disc Golf · 18 holes' : `18 holes · ${playType}`}</small>
+                </span>
                 <Icon name="arrow" />
               </button>
             </>
+          )}
+          {special && (
+            <a className="public-golf-link" href="/discgolf/">Play solo or multiplayer</a>
           )}
         </section>
       </div>

@@ -49,9 +49,13 @@ test('the red spore opens only the two special courses and the guide stays separ
   expect(game).toHaveAttribute('aria-label', 'Play disc golf');
   await act(async () => { game.click(); });
   expect(window.location.hash).toBe('#discgolf');
-  expect(host).toHaveTextContent(/Homeward.*Challenge mode/);
-  expect(host).toHaveTextContent(/Täby Disc Golf.*Story mode/);
-  expect(host).not.toHaveTextContent(/multiplayer|Free play/i);
+  const choices = host.querySelectorAll('.golf-choice');
+  expect(choices).toHaveLength(2);
+  expect(choices[0]).toHaveTextContent(/Challenge mode.*Homeward · 9 holes/);
+  expect(choices[1]).toHaveTextContent(/Story mode.*Täby Disc Golf · 18 holes/);
+  const link = host.querySelector('.golf-choices a');
+  expect(link).toHaveAttribute('href', '/discgolf/');
+  expect(link).toHaveTextContent('Play solo or multiplayer');
   act(() => {
     window.history.replaceState(null, '', '/ginko/');
     window.dispatchEvent(new Event('hashchange'));
