@@ -41,3 +41,27 @@ export function saveTee(mode, hole, partner) {
     // Playing without persistent storage still works.
   }
 }
+
+// Existing Täby saves can contain a partner or be between story encounters.
+// Keep them for Ginkgo and store only a hole identifier for public rounds.
+export function loadSoloTee(course, special) {
+  const previous = loadTee(course);
+  if (special) return previous.mode === 'free' ? { mode: 'challenge' } : previous;
+
+  const mode = course === 'taby' ? 'taby' : 'free';
+  try {
+    const hole = JSON.parse(localStorage.getItem(courseKey(mode) + '.free'));
+    if (hole != null) return { mode, hole };
+  } catch {
+    // Fall back to an older Homeward free play save.
+  }
+  return previous.mode === 'free' ? { mode, hole: previous.hole } : { mode };
+}
+
+export function saveFreeTee(mode, hole) {
+  try {
+    localStorage.setItem(courseKey(mode) + '.free', JSON.stringify(hole.n ?? hole.id));
+  } catch {
+    // Storage is optional.
+  }
+}

@@ -434,21 +434,6 @@
   outline: 1px solid var(--sage);
   background: #dce7ac1f;
 }
-.play-modes {
-  display: inline-flex;
-  gap: 4px;
-  padding: 4px;
-  margin-top: 10px;
-  border-radius: 15px;
-  background: #0003;
-}
-.play-modes button {
-  padding: 7px 16px;
-  background: transparent;
-}
-.play-modes button[aria-pressed='true'] {
-  color: var(--sage);
-}
 .holes {
   grid-template-columns: repeat(3, 1fr);
 }

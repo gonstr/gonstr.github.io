@@ -383,3 +383,43 @@ body {
   .secret-spore:is(:hover, :focus-visible) .basket-disc { animation: none; }
   .secret-spore svg { transition: none; }
 }
+
+.landing {
+  height: 100vh;
+  height: 100dvh;
+  display: grid;
+  place-items: center;
+  overflow: auto;
+  background: #092321;
+  color: #fff7df;
+  font-family: 'Space Grotesk', sans-serif;
+}
+.landing section {
+  width: min(88vw, 32rem);
+  padding: 2rem 0;
+}
+.landing h1 {
+  margin: 0 0 1rem;
+  font-size: 1rem;
+  text-transform: uppercase;
+  letter-spacing: .18em;
+  color: #b9d5bd;
+}
+.landing a {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  aspect-ratio: 1.6;
+  box-sizing: border-box;
+  padding: 6%;
+  background: linear-gradient(transparent 40%, #042421ed), url('./golf-menu.svg') center / cover;
+  border-radius: 1.25rem;
+  color: inherit;
+  text-decoration: none;
+  font-size: clamp(1.8rem, 7vw, 2.6rem);
+  font-weight: 700;
+}
+.landing a:hover, .landing a:focus-visible {
+  outline: 3px solid #ffda91;
+  outline-offset: 5px;
+}

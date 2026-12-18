@@ -313,6 +313,37 @@ const GUIDE_HASH = '#flight';
 const GAME_HASH = '#discgolf';
 
 function App() {
+  const path = window.location.pathname.replace(/(?:\/index\.html|\/)$/, '');
+  const game = path === '/discgolf';
+  const leaf = path === '/ginko';
+  useEffect(() => {
+    document.title = game ? 'Disc golf' : leaf ? 'Ginkgo' : 'Gonstr';
+    // Room invites shared before the move used /?room=CODE#discgolf.
+    if (!path && window.location.hash === GAME_HASH && new URLSearchParams(window.location.search).has('room')) {
+      window.location.replace('/discgolf/' + window.location.search);
+    }
+  }, [game, leaf, path]);
+
+  if (leaf) return <Ginkgo />;
+  if (game) return (
+    <Suspense fallback={<main className="landing">Loading disc golf…</main>}>
+      <DiscGolfGame onClose={() => window.location.assign('/')} />
+    </Suspense>
+  );
+  return (
+    <main className="landing">
+      <section>
+        <h1>Gonstr</h1>
+        <a href="/discgolf/">
+          <span>Disc golf</span>
+          <span aria-hidden="true">→</span>
+        </a>
+      </section>
+    </main>
+  );
+}
+
+function Ginkgo() {
   const [timeOfDay, setTimeOfDay] = useState(() => {
     const now = DateTime.now().setZone('CET');
     return getTimeOfDay(now.hour + now.minute / 60 + now.second / 3600);
@@ -338,7 +369,7 @@ function App() {
     if (window.history.state?.fromGinkgo) {
       window.history.back();
     } else {
-      // A direct link should close onto the homepage.
+      // A direct link should close onto the leaf.
       window.history.replaceState(null, '', window.location.pathname + window.location.search);
       setHash('');
     }
@@ -429,7 +460,7 @@ function App() {
       )}
       <Suspense fallback={null}>
         {hash === GUIDE_HASH && <FlightGuide onClose={closeOverlay} />}
-        {hash === GAME_HASH && <DiscGolfGame onClose={closeOverlay} />}
+        {hash === GAME_HASH && <DiscGolfGame special onClose={closeOverlay} />}
       </Suspense>
       {debugMode && (
         <div className="debug-hud">

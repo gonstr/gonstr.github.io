@@ -17,7 +17,7 @@ const position = (p) => vec(p.x, p.y, -p.z);
 const ease = (t) => t * t * (3 - 2 * t);
 
 export function createFairway(host, pin, hole, finish, onSettled, players) {
-  if (players) return renderFairway(host, pin, hole, finish, { players });
+  if (!onSettled || players) return renderFairway(host, pin, hole, finish, { players });
   return renderFairway(host, pin, hole, finish, {
     onSettled,
     together: storyPair,

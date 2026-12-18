@@ -23,7 +23,7 @@ import {
 } from './course';
 import { matches, progress, saveKey, loadCompleted, teeDisc } from './challenges';
 import { scorecard, relative, matchResult } from './scorecard';
-import { loadTee, saveTee, teeIndex } from './lastTee';
+import { loadSoloTee, saveFreeTee, saveTee, teeIndex } from './lastTee';
 import { loadBest, recordBest } from './freePlay';
 import { loadPhysics } from './physics';
 import { woodsAudio } from './woodsAudio';
@@ -289,8 +289,8 @@ const fresh = (course = starter) => course.map(freshHole);
 function signed(n) {
   return n > 0 ? '+' + n : String(n);
 }
-export default function DiscGolfGame({ onClose }) {
-  const [screen, setScreen] = useState(() => onlineEnabled && invitationCode() ? 'online' : 'main');
+export default function DiscGolfGame({ onClose, special = false }) {
+  const [screen, setScreen] = useState(() => !special && onlineEnabled && invitationCode() ? 'online' : 'main');
   const [saved, setSaved] = useState(null);
   const [lineup, setLineup] = useState(null);
   const pickingCourse = screen === 'localCourses';
@@ -316,7 +316,7 @@ export default function DiscGolfGame({ onClose }) {
       setScreen('players');
       return;
     }
-    setSaved(loadTee(course));
+    setSaved(loadSoloTee(course, special));
     setTerrainError(false);
     setScreen('round');
   }
@@ -362,14 +362,16 @@ export default function DiscGolfGame({ onClose }) {
   }
   if (screen !== 'round') {
     const main = screen === 'main';
+    const showModes = main && !special;
+    const playType = pickingCourse ? 'Local multiplayer' : 'Free play';
     return (
       <div className="flight-game golf-menu" role="dialog" aria-modal="true" aria-label="Disc golf">
         <section className="golf-choices" key={screen}>
           <button className="menu-back" onClick={back}>
             <Icon name={main ? 'close' : 'arrow'} /> {main ? 'Close' : 'Main menu'}
           </button>
-          <h1>{main ? 'Disc golf' : 'Choose a course'}</h1>
-          {main ? (
+          <h1>{showModes ? 'Disc golf' : 'Choose a course'}</h1>
+          {showModes ? (
             <>
               <button className="golf-choice" autoFocus onClick={() => setScreen('courses')}>
                 Singleplayer <Icon name="arrow" />
@@ -386,11 +388,11 @@ export default function DiscGolfGame({ onClose }) {
           ) : (
             <>
               <button className="golf-choice" autoFocus onClick={() => play('homeward')}>
-                <span>Homeward<small>9 holes · {pickingCourse ? 'Local multiplayer' : 'Challenge or free play'}</small></span>
+                <span>Homeward<small>9 holes · {special ? 'Challenge mode' : playType}</small></span>
                 <Icon name="arrow" />
               </button>
               <button className="golf-choice" onClick={() => play('taby')}>
-                <span>Täby Disc Golf<small>18 holes · {pickingCourse ? 'Local multiplayer' : 'Story or free play'}</small></span>
+                <span>Täby Disc Golf<small>18 holes · {special ? 'Story mode' : playType}</small></span>
                 <Icon name="arrow" />
               </button>
             </>
@@ -417,10 +419,10 @@ export default function DiscGolfGame({ onClose }) {
       </div>
     );
   }
-  return <Round onMenu={back} {...{ saved, taby, bests, setBests, lineup }} />;
+  return <Round onMenu={back} {...{ saved, taby, bests, setBests, lineup, special }} />;
 }
 
-function Round({ onMenu, saved, taby, bests, setBests, lineup, online }) {
+function Round({ onMenu, saved, taby, bests, setBests, lineup, online, special = false }) {
   const [panel, setPanel] = useState('');
   const host = useRef(),
     pin = useRef(),
@@ -437,9 +439,10 @@ function Round({ onMenu, saved, taby, bests, setBests, lineup, online }) {
   const [loaded, setLoaded] = useState(false);
   const [showMap, setShowMap] = useState(true);
   const [landed, setLanded] = useState(null);
-  const [mode, setMode] = useState(saved.mode);
+  const mode = saved.mode;
   const freePlay = mode !== 'challenge';
   const inTaby = mode === 'taby';
+  const story = special && inTaby;
   const holes = inTaby ? taby : starter;
   const [sharedPC, setLocal] = useState(() => !online && lineup && startLocal(lineup));
   const local = online?.room.game || sharedPC;
@@ -452,10 +455,9 @@ function Round({ onMenu, saved, taby, bests, setBests, lineup, online }) {
   const [unsaved, setUnsaved] = useState(false);
   const [number, setNumber] = useState(() => online?.room.number ?? teeIndex(saved, holes, completed));
   const [bestUnsaved, setBestUnsaved] = useState(false);
-  const paused = useRef({});
   const [round, setRound] = useState(() => {
     const initial = fresh(holes);
-    if (inTaby && matchFor(holes[number].n) && typeof saved.paired?.opens === 'boolean') {
+    if (story && matchFor(holes[number].n) && typeof saved.paired?.opens === 'boolean') {
       holes.forEach((h, i) => {
         initial[i].score = saved.paired.scores?.[h.n];
       });
@@ -481,7 +483,7 @@ function Round({ onMenu, saved, taby, bests, setBests, lineup, online }) {
   const entry = local ? local.players[local.turn] : round[number];
   const { history, partner } = entry;
   const throws = local ? entry.shots : entry.throws;
-  const invite = !local && inTaby && invitationFor(hole.n);
+  const invite = story && invitationFor(hole.n);
   const match = partner ? matchFor(hole.n) : invite;
   const guest = match?.name;
   const davidEnd = partner && match === david && Number(hole.n) === david.last;
@@ -506,6 +508,7 @@ function Round({ onMenu, saved, taby, bests, setBests, lineup, online }) {
   const flower = partner?.flower;
   useEffect(() => {
     if (lineup) return;
+    if (!special) return saveFreeTee(mode, hole);
     saveTee(
       mode,
       hole,
@@ -513,7 +516,7 @@ function Round({ onMenu, saved, taby, bests, setBests, lineup, online }) {
         ? { opens, flower, scores: card.scores, rethrowHole: match === david ? rethrowHole : undefined }
         : undefined,
     );
-  }, [mode, hole, opens, flower, card, match, rethrowHole, lineup]);
+  }, [mode, hole, opens, flower, card, match, rethrowHole, lineup, special]);
   const computer = !!partner?.turn;
   const otherLie = partner?.last?.end || tee;
   const last = history.at(-1);
@@ -573,7 +576,7 @@ function Round({ onMenu, saved, taby, bests, setBests, lineup, online }) {
     if (passed && number === completed) setCompleted(number + 1);
   }, [passed, number, completed]);
   useEffect(() => {
-    if (lineup || !completed) return;
+    if (freePlay || !completed) return;
     try {
       // Replace legacy throw counts without rolling back progress from another tab.
       if (completed >= loadCompleted()) localStorage.setItem(saveKey, String(completed));
@@ -581,7 +584,7 @@ function Round({ onMenu, saved, taby, bests, setBests, lineup, online }) {
     } catch {
       setUnsaved(true);
     }
-  }, [completed, lineup]);
+  }, [completed, freePlay]);
   const ready = !watching && !flight && !local?.pending && loaded && !cinematic && !computer && phase === 'ready' && !done && !error && !panel;
   const putt = putting(hole, lie, golfer?.puttRange);
   useLayoutEffect(() => {
@@ -635,7 +638,7 @@ function Round({ onMenu, saved, taby, bests, setBests, lineup, online }) {
         pin.current,
         hole,
         (result, bot) => {
-          if (!lineup && hole.id === 8 && result.result === 'Chains!') setEnding(true);
+          if (special && hole.id === 8 && result.result === 'Chains!') setEnding(true);
           setLanded(result);
           setPhase('landing');
           timer.current = setTimeout(
@@ -661,7 +664,7 @@ function Round({ onMenu, saved, taby, bests, setBests, lineup, online }) {
             result.result === 'Chains!' ? 750 : 1100,
           );
         },
-        (sequence) => {
+        special && ((sequence) => {
           if (sequence?.kind) {
             setRound((r) =>
               r.map((a, i) => {
@@ -677,7 +680,7 @@ function Round({ onMenu, saved, taby, bests, setBests, lineup, online }) {
               ),
             );
           } else setEnding(false);
-        },
+        }),
         lineup && ((scene, group, h) => localPlayers(scene, group, h, lineup)),
       );
     } catch (e) {
@@ -689,7 +692,7 @@ function Round({ onMenu, saved, taby, bests, setBests, lineup, online }) {
       engine.current = null;
       clearTimeout(timer.current);
     };
-  }, [hole, number, loaded, freePlay, lineup, finishOnline]);
+  }, [hole, number, loaded, freePlay, lineup, finishOnline, special]);
 
   // Send a short preview while aiming. The release itself is sampled locally.
   const sendOnline = online?.send;
@@ -795,29 +798,13 @@ function Round({ onMenu, saved, taby, bests, setBests, lineup, online }) {
       update({ power: stance(hole, lie).power, late: false });
     }
   }
-  function switchMode(target) {
-    if (target === mode) return;
-    cancel();
-    const resume = paused.current[target];
-    paused.current[mode] = { number, round, settings, selections: selections.current };
-    const start = number === holes.length - 1 && passed ? 0 : number;
-    const next = resume?.number ?? (target === 'challenge' ? Math.min(start, completed) : start);
-    const initial = resume?.settings ?? { ...stance(holes[next], tee), disc: selections.current[number] };
-    if (!resume && target === 'challenge') initial.disc = teeDisc(next, initial.disc);
-    selections.current = resume?.selections ?? { [next]: initial.disc };
-    setSettings(initial);
-    setNumber(next);
-    setRound(resume?.round ?? fresh(holes));
-    setMode(target);
-    setLanded(null);
-  }
   const lastHole = inTaby ? hole.n === '18' : number === holes.length - 1;
   const nextHole = lastHole ? 0 : hole.n === '8A' ? 8 : number + 1;
   function select(i, reset = false, advance = false) {
     if (!freePlay && i > completed) return;
     cancel();
     // The picker can jump ahead in a paired round, or return to a paused lie.
-    const target = inTaby && matchFor(holes[i].n);
+    const target = story && matchFor(holes[i].n);
     const pairedDestination = target && target === match && (partner || entry.answer === 'yes');
     if (!advance && target && !!pairedDestination !== !!round[i].partner) reset = true;
     if (reset) {
@@ -1635,16 +1622,6 @@ function Round({ onMenu, saved, taby, bests, setBests, lineup, online }) {
               </>
             ) : (
               <>
-                {!inTaby && (
-                  <div className="play-modes" role="group" aria-label="Play mode">
-                    <button aria-pressed={!freePlay} onClick={() => switchMode('challenge')}>
-                      Challenge Mode
-                    </button>
-                    <button aria-pressed={freePlay} onClick={() => switchMode('free')}>
-                      Free Play Mode
-                    </button>
-                  </div>
-                )}
                 {!inTaby && (
                   <p>
                     {freePlay
