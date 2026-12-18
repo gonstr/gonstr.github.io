@@ -257,12 +257,33 @@
   border-radius: inherit;
   background: var(--sage);
 }
-.meter[aria-valuenow='100'] {
+.meter.in-window {
   color: #ffebb0;
   box-shadow: 0 0 20px #ffdc7780;
 }
-.meter[aria-valuenow='100'] .power-track span {
+.meter.in-window .power-track span {
   background: #ffdc77;
+}
+.meter.overheld {
+  --warning: hsl(calc(30 - 28 * var(--drift, 0)) 100% 62%);
+  --shake: calc(0.35px + 2px * var(--drift, 0));
+  color: #ffead9;
+  border-color: var(--warning);
+  box-shadow: 0 0 14px -3px var(--warning);
+}
+.meter.overheld .power-track span {
+  background: var(--warning);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .meter.overheld {
+    animation: meter-shake 160ms linear infinite;
+  }
+}
+@keyframes meter-shake {
+  0%, 100% { translate: 0 0; }
+  25% { translate: var(--shake) calc(-0.4 * var(--shake)); }
+  50% { translate: calc(-1 * var(--shake)) 0; }
+  75% { translate: 0 calc(0.5 * var(--shake)); }
 }
 .meter.perfect-release {
   color: #fff1b6;
@@ -270,16 +291,18 @@
   box-shadow:
     0 0 24px #ffd36e99,
     inset 0 0 24px #ffdc7733;
-  animation: perfect-fade 950ms ease-out forwards;
 }
-.perfect-release small {
-  opacity: 1;
-  letter-spacing: 0.06em;
+.meter.misrelease {
+  color: #ffdfba;
+  border-color: #ffbe82;
 }
-@keyframes perfect-fade {
-  65% {
-    opacity: 1;
-  }
+.meter.released {
+  animation: meter-fade 180ms ease-out 1s forwards;
+}
+.putt-meter.released {
+  animation: meter-fade 150ms ease-out forwards;
+}
+@keyframes meter-fade {
   to {
     opacity: 0;
   }

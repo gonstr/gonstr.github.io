@@ -5,6 +5,9 @@ import {
   timedPutt,
   puttTarget,
   chargePower,
+  missSeverity,
+  releaseThrow,
+  isPerfect,
   perfectBonus,
   bag,
   holes as starter,
@@ -171,9 +174,10 @@ const puttLoop = Array.from({ length: 121 }, (_, i) => {
   const phase = (i * Math.PI) / 60;
   return [-100 * Math.cos(phase), -33 * Math.sin(2 * phase)].join(',');
 }).join(' ');
-function PuttMeter({ meters, reading }) {
+function PuttMeter({ meters, reading, released }) {
   const dot = useRef();
   useLayoutEffect(() => {
+    if (released) return;
     const start = performance.now();
     let frame;
     function tick(now) {
@@ -188,9 +192,9 @@ function PuttMeter({ meters, reading }) {
       cancelAnimationFrame(frame);
       reading.current = null;
     };
-  }, [meters, reading]);
+  }, [meters, reading, released]);
   return (
-    <svg className="putt-meter" viewBox="-120 -52 240 104" aria-hidden="true">
+    <svg className={released ? 'putt-meter released' : 'putt-meter'} viewBox="-120 -52 240 104" aria-hidden="true">
       <polyline points={puttLoop} fill="none" stroke="#fffc" strokeWidth="2" strokeDasharray="2 5" />
       <circle r={100 * puttTarget(meters, 0).radius} fill="#b8ec8c55" stroke="#e0ffb9" strokeWidth="2.5" />
       <circle r="2.5" fill="white" />
@@ -339,6 +343,7 @@ function Round({ onClose, saved, panel, setPanel, taby, terrainError, setTerrain
     engine = useRef(),
     audio = useRef();
   const charge = useRef(null),
+    powerMeter = useRef(null),
     pointer = useRef(null),
     leanTimer = useRef(),
     timer = useRef();
@@ -627,7 +632,7 @@ function Round({ onClose, saved, panel, setPanel, taby, terrainError, setTerrain
       cancelAnimationFrame(charge.current.frame);
       charge.current = null;
       setPhase('ready');
-      update({ power: stance(hole, lie).power });
+      update({ power: stance(hole, lie).power, late: false });
     }
   }
   function switchMode(target) {
@@ -702,13 +707,14 @@ function Round({ onClose, saved, panel, setPanel, taby, terrainError, setTerrain
     setPhase('charge');
     const tick = () => {
       if (charge.current !== meter) return;
-      const power = chargePower(performance.now() - meter.start);
-      if (power === null) {
-        cancel();
-        return;
+      const elapsed = performance.now() - meter.start;
+      const sample = chargePower(elapsed);
+      if (sample.late) powerMeter.current?.style.setProperty('--drift', missSeverity(elapsed));
+      if (sample.power !== meter.power || sample.late !== meter.late) {
+        Object.assign(meter, sample);
+        update(sample);
       }
-      update({ power });
-      meter.frame = requestAnimationFrame(tick);
+      if (missSeverity(elapsed) < 1) meter.frame = requestAnimationFrame(tick);
     };
     tick();
   }
@@ -716,15 +722,11 @@ function Round({ onClose, saved, panel, setPanel, taby, terrainError, setTerrain
     if (!charge.current) return;
     const meter = charge.current;
     // Sample at release so a skipped frame cannot award or miss the bonus.
-    const power = chargePower(performance.now() - meter.start);
-    if (power === null) {
-      cancel();
-      return;
-    }
+    const shot = releaseThrow(settings, performance.now() - meter.start);
     charge.current = null;
     cancelAnimationFrame(meter.frame);
-    if (power === 100) fx('perfect');
-    launch({ ...settings, power });
+    if (isPerfect(shot)) fx('perfect');
+    launch(shot);
   }
   function launch(final) {
     const path = simulate(hole, final, lie);
@@ -894,6 +896,8 @@ function Round({ onClose, saved, panel, setPanel, taby, terrainError, setTerrain
   ];
   const busy = phase !== 'ready' || computer;
   const charging = phase === 'charge';
+  const released = !computer && phase === 'flight';
+  const perfect = isPerfect(settings);
   return (
     <div
       className="flight-game"
@@ -1106,13 +1110,12 @@ function Round({ onClose, saved, panel, setPanel, taby, terrainError, setTerrain
               {error ? 'Unable to load the course. Check WebGL 2 support and reload.' : 'Opening the course…'}
             </div>
           )}
+          {((ready && putt) || (released && style === 'PUTT')) && (
+            <PuttMeter meters={distance(lie, hole)} reading={reading} released={released} />
+          )}
           {(ready || charging) && (
             <>
-              {putt ? (
-                <PuttMeter meters={distance(lie, hole)} reading={reading} />
-              ) : (
-                <div className="reticle" style={{ transform: 'rotate(' + lean + 'deg)' }} />
-              )}
+              {!putt && <div className="reticle" style={{ transform: 'rotate(' + lean + 'deg)' }} />}
               <footer>
                 <div className="hands">
                   <button
@@ -1160,7 +1163,7 @@ function Round({ onClose, saved, panel, setPanel, taby, terrainError, setTerrain
                       </button>
                       <button
                         className="hold"
-                        title="Drag to aim · Hold Space · Keep holding to cancel"
+                        title="Drag to aim, hold Space, Esc to cancel"
                         onPointerDown={(e) => {
                           if (e.pointerType === 'mouse') return;
                           e.currentTarget.setPointerCapture(e.pointerId);
@@ -1175,26 +1178,32 @@ function Round({ onClose, saved, panel, setPanel, taby, terrainError, setTerrain
                   )}
                 </div>
               </footer>
-              {charging && (
-                <div className="meter" role="meter" aria-label="Throw power" aria-valuenow={power}>
-                  <strong>{power}%</strong>
-                  <small>
-                    {power === 100
-                      ? '+' + perfectBonus + '% power'
-                      : preview
-                        ? Math.round(shot.travel) + ' m'
-                        : 'Release'}
-                  </small>
-                  <span className="power-track">
-                    <span style={{ width: power + '%' }} />
-                  </span>
-                </div>
-              )}
             </>
           )}
-          {!computer && phase === 'flight' && power === 100 && style !== 'PUTT' && (
-            <div className="meter perfect-release" role="status">
-              <strong>Perfect!</strong>
+          {(charging || (released && style !== 'PUTT' && !perfect && !settings.late)) && (
+            <div
+              ref={powerMeter}
+              className={released ? 'meter released' : settings.late ? 'meter overheld' : perfect ? 'meter in-window' : 'meter'}
+              aria-valuetext={settings.late ? '100%, late release' : undefined}
+              role="meter"
+              aria-label="Throw power"
+              aria-valuenow={power}
+            >
+              <strong>{power}%</strong>
+              <small>{preview ? Math.round(shot.travel) + ' m' : charging && 'Release'}</small>
+              <span className="power-track">
+                <span style={{ width: power + '%' }} />
+              </span>
+            </div>
+          )}
+          {released && style !== 'PUTT' && settings.late && (
+            <div className="meter misrelease released" role="status">
+              <strong>Misrelease</strong>
+            </div>
+          )}
+          {released && perfect && (
+            <div className="meter perfect-release released" role="status">
+              <strong>Perfect release!</strong>
               <small>+{perfectBonus}% power</small>
             </div>
           )}

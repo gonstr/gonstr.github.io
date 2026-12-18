@@ -1,6 +1,10 @@
 import {
   bag,
   chargePower,
+  chargeTime,
+  missSeverity,
+  releaseThrow,
+  isPerfect,
   launch,
   defaults,
   holes,
@@ -124,13 +128,50 @@ test('moderate height maximizes carry and a steep spike trades distance for heig
   expect(hyzer.travel).toBeLessThan(drive(10, 15).travel);
 });
 
-test('the perfect window lasts 120 ms and holding longer cancels', () => {
-  expect(chargePower(750)).toBe(50);
-  expect(chargePower(1499)).toBe(99);
-  expect(chargePower(1500)).toBe(100);
-  expect(chargePower(1619)).toBe(100);
-  expect(chargePower(1620)).toBeNull();
-  expect(chargePower(5000)).toBeNull();
+test('the perfect window lasts 120 ms and late throws keep full power', () => {
+  expect(chargePower(750).power).toBe(50);
+  expect(chargePower(1499).power).toBe(99);
+  expect(chargePower(1500)).toEqual({ power: 100, late: false });
+  expect(chargePower(1619)).toEqual({ power: 100, late: false });
+  expect(chargePower(1620)).toEqual({ power: 100, late: true });
+  expect(chargePower(5000)).toEqual({ power: 100, late: true });
+});
+
+test('safe and perfect releases preserve the chosen line', () => {
+  const random = jest.fn();
+  for (const elapsed of [1499, 1500, 1619]) {
+    const shot = releaseThrow(defaults, elapsed, random);
+    expect(shot).toMatchObject({ aim: defaults.aim, pitch: defaults.pitch, lean: defaults.lean, late: false });
+    expect(isPerfect(shot)).toBe(elapsed >= 1500);
+  }
+  expect(random).not.toHaveBeenCalled();
+});
+
+test.each([0.83, 1, 1.27])('warning and drift use real time at charge speed %s', (speed) => {
+  const start = 1620 / speed;
+  expect(chargePower(chargeTime(start - 1, speed)).late).toBe(false);
+  expect(chargePower(chargeTime(start + 1, speed)).late).toBe(true);
+  for (const ms of [-1, 0, 250, 500, 999, 1000, 2000]) {
+    expect(missSeverity(chargeTime(start + ms, speed))).toBeCloseTo(Math.min(1, Math.max(0, ms / 1000)));
+  }
+});
+
+test('late drift grows for one second, then stays capped without a bonus', () => {
+  const left = (ms) => releaseThrow(defaults, ms, () => 0);
+  expect(left(1620)).toMatchObject({ aim: -0.1, lean: -0.1 });
+  expect(left(2120)).toMatchObject({ aim: -0.8, lean: -1 });
+  const full = left(2620);
+  expect(full).toMatchObject({ power: 100, aim: -1.5, pitch: 5, lean: -2, late: true });
+  expect(left(5000)).toEqual(full);
+  expect(isPerfect(full)).toBe(false);
+  expect(defaults.aim).toBe(0);
+});
+
+test('drift can move right, down or up and mirrors bank for forehands', () => {
+  const shot = (n) => releaseThrow({ ...defaults, style: 'RHFH' }, 2620, () => n);
+  expect(shot(0.3)).toMatchObject({ aim: 1.5, pitch: 5, lean: 2 });
+  expect(shot(0.6)).toMatchObject({ aim: 0, pitch: 4, lean: -2 });
+  expect(shot(0.9)).toMatchObject({ aim: 0, pitch: 6, lean: -2, late: true });
 });
 
 test('only perfect throws gain 5% power, with no boost to putts', () => {
@@ -138,6 +179,8 @@ test('only perfect throws gain 5% power, with no boost to putts', () => {
   for (const style of ['RHBH', 'RHFH']) {
     const base = speed(style, 0);
     const full = 2 * (speed(style, 50) - base);
+    const late = launch(holes[0], { ...defaults, style, ...chargePower(1620) }, tee);
+    expect(late.speed).toBeCloseTo(base + full);
     expect(speed(style, 99)).toBeCloseTo(base + 0.99 * full);
     expect(speed(style, 100)).toBeCloseTo(base + 1.05 * full);
   }

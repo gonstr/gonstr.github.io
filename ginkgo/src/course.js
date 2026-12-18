@@ -293,10 +293,40 @@ export const DT = 1 / 120;
 export const flightSteps = 12 / DT;
 export const perfectBonus = 5;
 
-// A normal charge takes 1.5 seconds. Null cancels the throw until a fresh press.
+const perfectEnd = 1500 + 120;
+
+// Character speed affects the charge, but every player gets one real second of drift.
+export function chargeTime(ms, speed) {
+  return Math.min(ms * speed, perfectEnd) + Math.max(0, ms - perfectEnd / speed);
+}
+
+export function missSeverity(elapsedMs) {
+  return clamp((elapsedMs - perfectEnd) / 1000, 0, 1);
+}
+
 export function chargePower(elapsedMs) {
-  if (elapsedMs >= 1500 + 120) return null;
-  return clamp(Math.floor(elapsedMs / 15), 5, 100);
+  return { power: clamp(Math.floor(elapsedMs / 15), 5, 100), late: elapsedMs >= perfectEnd };
+}
+
+// Sample once on release so the preview stays steady and physics uses the same miss.
+export function releaseThrow(settings, elapsedMs, random = Math.random) {
+  const shot = { ...settings, ...chargePower(elapsedMs) };
+  if (!shot.late || shot.style === 'PUTT') return shot;
+
+  const severity = missSeverity(elapsedMs);
+  const degrees = (limit) => Math.max(0.1, Math.round(limit * severity * 10) / 10);
+  const direction = Math.floor(random() * 4);
+  const horizontal = direction < 2;
+  const drift = degrees(horizontal ? 1.5 : 1);
+  const bank = degrees(2);
+  const hyzer = random() < 0.5;
+  shot[horizontal ? 'aim' : 'pitch'] += direction % 2 ? drift : -drift;
+  shot.lean += bank * (hyzer ? -1 : 1) * (shot.style === 'RHFH' ? -1 : 1);
+  return shot;
+}
+
+export function isPerfect(shot) {
+  return shot.power === 100 && !shot.late && shot.style !== 'PUTT';
 }
 
 export function launch(h, s, lie) {
@@ -305,7 +335,7 @@ export function launch(h, s, lie) {
   const release = s.straddle || lie;
   const yaw = (s.aim * Math.PI) / 180,
     pitch = (s.pitch * Math.PI) / 180;
-  const rate = !putt && s.power === 100 ? 1 + perfectBonus / 100 : s.power / 100;
+  const rate = isPerfect(s) ? 1 + perfectBonus / 100 : s.power / 100;
   // Softer putts shed the same fraction of speed over a shorter carry.
   const carry = Math.max(2.52, 0.28 * s.power);
   const speed = putt ? 4 + rate * 18 : 4 + rate * (20 + mold.speed * 0.62);
