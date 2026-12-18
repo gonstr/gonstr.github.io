@@ -370,7 +370,10 @@ export default function DiscGolfGame({ onClose, special = false }) {
           <button className="menu-back" onClick={back}>
             <Icon name={main ? 'close' : 'arrow'} /> {main ? 'Close' : 'Main menu'}
           </button>
-          <h1>{special ? 'Choose a mode' : showModes ? 'Disc golf' : 'Choose a course'}</h1>
+          <h1>
+            {special ? 'Disc Golf' : showModes ? 'Disc golf' : 'Choose a course'}
+            {special && <span className="golf-dedication">Made especially for Anna</span>}
+          </h1>
           {showModes ? (
             <>
               <button className="golf-choice" autoFocus onClick={() => setScreen('courses')}>

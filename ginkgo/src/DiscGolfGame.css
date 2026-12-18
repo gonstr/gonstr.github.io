@@ -733,6 +733,13 @@
   letter-spacing: -.045em;
   margin: 28px 0 38px;
 }
+.golf-dedication {
+  display: block;
+  margin-top: 10px;
+  font: italic clamp(18px, 2vw, 24px)/1.3 Georgia, serif;
+  letter-spacing: normal;
+  color: var(--sage);
+}
 .golf-choices .menu-back {
   padding: 8px 12px;
   margin-left: -12px;
