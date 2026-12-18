@@ -1,6 +1,6 @@
 import { david, matchFor } from './matches';
 import { scorecard } from './scorecard';
-import { planRethrow, chooseThrow, finishThrow, nextStarter, partnerAtTee, partnerRound } from './partner';
+import { playerCheckpoint, rethrowPlayer, planRethrow, chooseThrow, finishThrow, nextStarter, partnerAtTee, partnerRound } from './partner';
 const start = () => ({ throws: 0, history: [], partner: partnerRound() });
 const drive = { result: 'Fairway', end: { x: 1, z: 55 } };
 const chains = { result: 'Chains!' };
@@ -211,4 +211,32 @@ test.each(['4', '9'])('a loose release on %s can miss in either direction and lo
   expect(plan(0.1).aim).toBeLessThan(clean.aim - 5);
   expect(plan(0.9).aim).toBeGreaterThan(clean.aim + 5);
   expect(plan(0.1).power).toBeLessThan(clean.power - 10);
+});
+
+test('a rethrow keeps the partner’s completed drive and restores only the human lie', () => {
+  const tee = { ...start(), partner: partnerRound(false) };
+  expect(rethrowPlayer(tee)).toBe(tee);
+  const first = pairedShot('3', tee, false, drive);
+  const second = pairedShot('3', first, true, { ...drive, end: { x: 0, z: 71 } });
+  const shot = pairedShot('3', second, false, chains);
+  const finished = pairedShot('3', shot, true, chains);
+  const replay = rethrowPlayer({ ...finished, checkpoint: playerCheckpoint(second, {}) });
+  expect(replay.history).toEqual(first.history);
+  expect(replay.throws).toBe(1);
+  expect(replay.partner).toMatchObject({ last: chains, throws: 2, opens: false, turn: false });
+  expect(replay.score).toBeUndefined();
+  expect(rethrowPlayer(replay)).toBe(replay);
+  expect(pairedShot('3', replay, false, chains).score).toEqual({ you: 2, david: 2 });
+});
+
+test('a rethrow during a partner flight counts their landing and gives the human the next turn', () => {
+  const opening = pairedShot('9', start(), true, drive);
+  const human = pairedShot('9', opening, false, { ...drive, end: { x: 0, z: 74 } }, 1);
+  const waiting = rethrowPlayer({ ...human, checkpoint: playerCheckpoint(opening, {}) }, true);
+  expect(waiting.partner.turn).toBe(true);
+  const next = pairedShot('9', waiting, true, drive, 1);
+  expect(next.throws).toBe(0);
+  expect(next.history).toEqual([]);
+  expect(next.partner).toMatchObject({ throws: 2, turn: false, last: drive });
+  expect(next.rethrowPending).toBe(false);
 });

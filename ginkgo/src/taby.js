@@ -533,6 +533,34 @@ function forest(h) {
     }
   }
 }
+// The room server needs basket coordinates and par without loading the terrain.
+function fitLayout(h) {
+  // Fit the interpolated centreline to the signed distance.
+  h.x = h.line.at(-1);
+  let low = 0,
+    high = h.length;
+  for (let j = 0; j < 15; j++) {
+    h.layoutZ = (low + high) / 2;
+    let length = 0;
+    for (let k = 1; k <= 128; k++)
+      length += Math.hypot(
+        h.layoutZ / 128,
+        center(h, (h.layoutZ * k) / 128) - center(h, (h.layoutZ * (k - 1)) / 128),
+      );
+    if (length < h.length) low = h.layoutZ;
+    else high = h.layoutZ;
+  }
+  h.z = h.layoutZ;
+}
+
+export function tabyTargets() {
+  return layouts.slice(0, 18).map((spec) => {
+    const h = { ...spec };
+    fitLayout(h);
+    return { x: h.x, z: h.z, par: h.par || 3 };
+  });
+}
+
 export function buildTaby(grid) {
   if (grid.length !== 700000) throw new Error('Invalid Täby terrain');
   let eighth;
@@ -550,22 +578,7 @@ export function buildTaby(grid) {
       brush: [],
       width: spec.widths[0],
     };
-    // Fit the interpolated centreline to the signed distance.
-    h.x = h.line.at(-1);
-    let low = 0,
-      high = h.length;
-    for (let j = 0; j < 15; j++) {
-      h.layoutZ = (low + high) / 2;
-      let length = 0;
-      for (let k = 1; k <= 128; k++)
-        length += Math.hypot(
-          h.layoutZ / 128,
-          center(h, (h.layoutZ * k) / 128) - center(h, (h.layoutZ * (k - 1)) / 128),
-        );
-      if (length < h.length) low = h.layoutZ;
-      else high = h.layoutZ;
-    }
-    h.z = h.layoutZ;
+    fitLayout(h);
     if (h.path) h.pathX = (z) => center(h, z) + contour(h.path, z / h.z);
     // Both eighth baskets are played through the same stand of trees.
     if (h.n === '8A') {

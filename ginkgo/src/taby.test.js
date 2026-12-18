@@ -4,7 +4,7 @@ import { Group, Vector3 } from 'three';
 import { trailLog } from './pairMoments';
 import { chooseThrow, partnerRound, holed } from './partner';
 import { schoolyard } from './schoolyard';
-import { buildTaby, surface } from './taby';
+import { buildTaby, surface, tabyTargets } from './taby';
 import { center, ground, stance, tee, distance, simulate, defaults } from './course';
 import { createPhysics, loadPhysics } from './physics';
 import { groundMesh } from './landscape';
@@ -315,4 +315,8 @@ test.each(['4', '6'])('David leaves at least a long putt on the replacement driv
     world.dispose();
     mesh.dispose();
   }
+});
+
+test('room server uses the same 18 Täby baskets and pars as the client', () => {
+  expect(tabyTargets()).toEqual(holes.slice(0, 18).map(({ x, z, par }) => ({ x, z, par })));
 });

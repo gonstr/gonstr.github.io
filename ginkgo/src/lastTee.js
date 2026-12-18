@@ -1,13 +1,16 @@
 const key = 'alpine-disc-golf.last-tee.v1';
 
-export function loadTee() {
+const courseKey = (mode) => key + (mode === 'taby' ? '.taby' : '.homeward');
+
+export function loadTee(course) {
   try {
-    const saved = JSON.parse(localStorage.getItem(key));
-    if (['challenge', 'free', 'taby'].includes(saved?.mode)) return saved;
+    const saved = JSON.parse((course && localStorage.getItem(courseKey(course))) || localStorage.getItem(key));
+    const matches = !course || courseKey(saved?.mode) === courseKey(course);
+    if (matches && ['challenge', 'free', 'taby'].includes(saved?.mode)) return saved;
   } catch {
     // A corrupt or unavailable save shouldn't block opening the game.
   }
-  return { mode: 'challenge' };
+  return { mode: course === 'taby' ? 'taby' : 'challenge' };
 }
 
 export function teeIndex(saved, holes, completed) {
@@ -25,7 +28,15 @@ export function saveTee(mode, hole, partner) {
     rethrowHole: partner.rethrowHole,
   };
   try {
-    localStorage.setItem(key, JSON.stringify({ mode, hole: hole.n ?? hole.id, paired }));
+    // Preserve a legacy single-course save if the other course is opened first.
+    const previous = loadTee();
+    const previousKey = courseKey(previous.mode);
+    if (previous.hole != null && !localStorage.getItem(previousKey)) {
+      localStorage.setItem(previousKey, JSON.stringify(previous));
+    }
+    const data = JSON.stringify({ mode, hole: hole.n ?? hole.id, paired });
+    localStorage.setItem(courseKey(mode), data);
+    localStorage.setItem(key, data);
   } catch {
     // Playing without persistent storage still works.
   }

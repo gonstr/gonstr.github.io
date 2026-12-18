@@ -199,7 +199,10 @@ export function createPhysics(h, random = Math.random) {
       if (!type) return;
       if (type === 'brush') brush = Math.max(0, brush + (enter ? 1 : -1));
       if (!enter) return;
-      if (type === 'trunk' || type === 'branch') shot.tree ??= treeIds.get(one) || treeIds.get(two);
+      if (type === 'trunk' || type === 'branch') {
+        shot.tree ??= treeIds.get(one) || treeIds.get(two);
+        shot.treeDistance ??= distance(lie, disc.translation());
+      }
       // Only the uninterrupted flight counts toward shot-shape challenges.
       shot.airCount ??= shot.points.length;
       if (type === 'chains') {
@@ -305,13 +308,23 @@ export function createPhysics(h, random = Math.random) {
   }
   return {
     start,
+    record(settings, origin) {
+      start(settings, origin);
+      const sounds = [];
+      const capture = (event) => sounds.push({ event, step });
+      while (!shot.result) tick(capture);
+      return { shot, sounds };
+    },
+    replay(recording) {
+      playback = { shot: recording.shot, sounds: [...recording.sounds] };
+    },
     advance(time, sound) {
       if (playback) {
         const { shot: recorded, sounds } = playback;
         const frame = Math.floor(time / stepTime);
         while (sounds.length && sounds[0].step <= frame) sound(sounds.shift().event);
         if (frame >= recorded.points.length - 1) return recorded;
-        return { settings: recorded.settings, points: recorded.points.slice(0, frame + 1), travel: 0 };
+        return { settings: recorded.settings, points: recorded.points.slice(0, frame + 1), travel: 0, chainOutAt: recorded.chainOutAt };
       }
       while (!shot.result && step < Math.floor(time / stepTime)) tick(sound);
       return shot;

@@ -1,0 +1,14 @@
+{
+  "name": "ginkgo-disc-golf-rooms",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev --local --ip 127.0.0.1 --port 8787",
+    "test": "node --test room.test.js",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "wrangler": "4.176.0",
+    "ws": "8.23.1"
+  }
+}

@@ -39,3 +39,19 @@ test.each(['4', '6', 'used'])('remembers David’s rethrow state %s on reload', 
   saveTee('taby', { n: '4' }, { opens: true, rethrowHole });
   expect(loadTee().paired.rethrowHole).toBe(rethrowHole);
 });
+
+test('course selection restores only the selected course, including the paired tee', () => {
+  expect(loadTee('taby')).toEqual({ mode: 'taby' });
+  saveTee('taby', { n: '5' }, { opens: true, rethrowHole: 'used' });
+  expect(loadTee('homeward')).toEqual({ mode: 'challenge' });
+  saveTee('free', { id: 4 });
+  expect(loadTee('taby')).toMatchObject({ hole: '5', paired: { opens: true, rethrowHole: 'used' } });
+  expect(loadTee('homeward')).toEqual({ mode: 'free', hole: 4 });
+});
+
+test('opening Homeward first preserves an older Täby story save', () => {
+  const saved = { mode: 'taby', hole: '12', paired: { opens: true } };
+  localStorage.setItem('alpine-disc-golf.last-tee.v1', JSON.stringify(saved));
+  saveTee('challenge', { id: 0 });
+  expect(loadTee('taby')).toEqual(saved);
+});

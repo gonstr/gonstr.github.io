@@ -80,9 +80,9 @@ test.each(holes)('$name has a playable opening through the trees on its actual s
 test('centered meter putts hold from tap-in to circle edge even with the worst roll', () => {
   const physics = createPhysics(empty, () => 0);
   try {
-    for (const meters of [0.8, 1, 2, 2.5, 3, 5, 10, 14, 18]) {
+    for (const meters of [0.8, 1, 2, 2.5, 3, 5, 10, 14, 18, 21]) {
       const lie = { x: empty.x, z: empty.z - meters };
-      physics.start(aimPutt(empty, lie, 0, 0), lie);
+      physics.start(aimPutt(empty, lie, 0, 0, meters === 21 ? 21 : undefined), lie);
       expect([meters, physics.advance(13, () => {}).result]).toEqual([meters, 'Chains!']);
     }
   } finally {
@@ -215,5 +215,25 @@ test.each([0, -0.25, -0.55])('a missed long putt settles near the green on grade
     }
   } finally {
     terrain.dispose();
+  }
+});
+
+test('network playback preserves the flight, sounds and exact landing across browsers', () => {
+  const world = createPhysics(empty);
+  try {
+    const lie = { x: empty.x, z: empty.z - 10 };
+    const flight = world.record({ ...stance(empty, lie), player: 1 }, lie);
+    const wire = JSON.parse(JSON.stringify(flight));
+    expect(wire.shot.result).toBe('Chains!');
+    expect(wire.shot.points.length).toBeGreaterThan(2);
+    world.replay(wire);
+    const sounds = [];
+    expect(world.advance(0, (s) => sounds.push(s)).points).toHaveLength(1);
+    const result = world.advance(13, (s) => sounds.push(s));
+    expect(result.end).toEqual(wire.shot.end);
+    expect(result.settings.player).toBe(1);
+    expect(sounds).toEqual(flight.sounds.map((s) => s.event));
+  } finally {
+    world.dispose();
   }
 });

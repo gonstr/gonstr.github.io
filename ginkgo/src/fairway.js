@@ -1,14 +1,14 @@
 import { followPutt, puttView } from './puttCamera';
 import { trailLog } from './pairMoments';
-import { together } from './together';
+import { together as storyPair } from './together';
 import { schoolyard } from './schoolyard';
-import { practice } from './practice';
+import { practice as storyPractice } from './practice';
 import * as T from 'three';
 import { createPhysics } from './physics';
 import { bag, ground, stanceHeight } from './course';
 import { spinDirection } from './flightPath';
 
-import { homeward } from './homeward';
+import { homeward as storyEnding } from './homeward';
 import { landscape } from './landscape';
 import { createGolfer, RELEASE } from './golfer';
 const pi = Math.PI;
@@ -16,7 +16,18 @@ const vec = (x, y, z) => new T.Vector3(x, y, z);
 const position = (p) => vec(p.x, p.y, -p.z);
 const ease = (t) => t * t * (3 - 2 * t);
 
-export function createFairway(host, pin, hole, finish, onSettled) {
+export function createFairway(host, pin, hole, finish, onSettled, players) {
+  if (players) return renderFairway(host, pin, hole, finish, { players });
+  return renderFairway(host, pin, hole, finish, {
+    onSettled,
+    together: storyPair,
+    practice: storyPractice,
+    homeward: storyEnding,
+  });
+}
+
+export function renderFairway(host, pin, hole, finish, options) {
+  const { onSettled, together, practice, homeward, players } = options;
   const renderer = new T.WebGLRenderer({ antialias: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.7));
   renderer.shadowMap.enabled = true;
@@ -145,7 +156,7 @@ export function createFairway(host, pin, hole, finish, onSettled) {
   const basketY = ground(hole, hole.x, hole.z);
   const basket = group(scene, hole.x, basketY, -hole.z);
   const visitors =
-    hole.id === 8
+    homeward && hole.id === 8
       ? homeward(basket, group, add, box, (x, z) => ground(hole, hole.x + x, hole.z - z) - basketY)
       : null;
   const steel = 0x82909b,
@@ -191,15 +202,16 @@ export function createFairway(host, pin, hole, finish, onSettled) {
   add(basket, tube, steel, 0, 2.1, 0, 0.018, 0.94);
   const flag = add(basket, box, 0xff4819, 0.32, 2.4, 0, 0.64, 0.36, 0.02);
 
-  const player = createGolfer(scene, group);
+  const team = players?.(scene, group, hole);
+  const player = team ? null : createGolfer(scene, group);
   let pose = player,
     pair,
     story,
     computer = false,
     paired;
-  if (hole.n === '8B') pair = together(scene, group, hole, player);
+  if (together && hole.n === '8B') pair = together(scene, group, hole, player);
   const playtime = hole.district && schoolyard(scene, hole);
-  const practicePutt = practice(scene, group, hole);
+  const practicePutt = practice?.(scene, group, hole);
   const origin = vec(0, 0, 0);
   const navy = 0x122843,
     white = 0xfaf2da;
@@ -271,10 +283,10 @@ export function createFairway(host, pin, hole, finish, onSettled) {
     view = puttView(origin, basket.position, camera, settings.straddle?.side || 1, terrain);
   }
   function configure(s, path, preview, lie, bot = false, playingTogether = bot) {
-    if (playingTogether) pair ||= together(scene, group, hole, player);
+    if (playingTogether && together) pair ||= together(scene, group, hole, player);
     computer = bot;
     paired = playingTogether;
-    pose = bot ? pair.companion : player;
+    pose = team ? team.select(s.player, lie) : bot ? pair.companion : player;
     pose.root.visible = true;
     story = null;
     pair?.begin(null);
@@ -319,7 +331,7 @@ export function createFairway(host, pin, hole, finish, onSettled) {
     practicePutt?.(idle, !!story);
     if (story) {
       const target = vec(0, 0, 0);
-      const complete = pair.draw(now, camera, target, skip);
+      const complete = (team || pair).draw(now, camera, target, skip);
       camera.lookAt(target);
       sky.position.copy(camera.position);
       updateSun(target);
@@ -338,6 +350,7 @@ export function createFairway(host, pin, hole, finish, onSettled) {
     previous = now;
     const spin = spinDirection(settings.style) === 'cw' ? 1 : -1;
     const yaw = (-settings.aim * pi) / 180;
+    team?.idle(idle);
     pair?.idle(idle, computer, paired ? lieNow : null, delta);
     if (!finale) pose(origin, yaw, settings, idle, charge, time, hand, delta);
     flag.rotation.y = 0.19 * Math.sin(idle * 4);
@@ -463,7 +476,7 @@ export function createFairway(host, pin, hole, finish, onSettled) {
       const focus = origin.clone().lerp(pos, follow).addScaledVector(forward, -0.72);
       sightline.setFromNormalAndCoplanarPoint(forward, focus);
       // A long approach can put the ninth tee between the putt camera and Anna.
-      if (hole.nextTee && putting) {
+      if (pair && hole.nextTee && putting) {
         const offset = pair.companion.root.position.clone().sub(origin);
         if (offset.dot(forward) < -0.5 && Math.abs(offset.cross(forward).y) <= 2) pair.hidePractice();
       }
@@ -480,6 +493,9 @@ export function createFairway(host, pin, hole, finish, onSettled) {
   frame = requestAnimationFrame(animate);
   return {
     configure,
+    finishFlight() {
+      if (start !== null && !ended) start = performance.now() - 13000;
+    },
     flower(show) {
       if (show) pair ||= together(scene, group, hole, player);
       if (pair) pair.flower.visible = show;
@@ -487,9 +503,9 @@ export function createFairway(host, pin, hole, finish, onSettled) {
     story(next) {
       if (next.watched && story?.kind === next.kind) return;
       if (story === next) return;
-      pair ||= together(scene, group, hole, player);
+      if (!team) pair ||= together(scene, group, hole, player);
       story = next;
-      pair.begin(next);
+      (team || pair).begin(next);
       settled = skip = false;
       dots.visible = disc.visible = tail.visible = false;
     },
@@ -506,8 +522,10 @@ export function createFairway(host, pin, hole, finish, onSettled) {
     charging(value) {
       charge = value;
     },
-    launch(play) {
-      physics.start(settings, lieNow);
+    record: physics.record,
+    launch(play, recording) {
+      if (recording) physics.replay(recording);
+      else physics.start(settings, lieNow);
       sound = play;
       start = performance.now();
       released = false;

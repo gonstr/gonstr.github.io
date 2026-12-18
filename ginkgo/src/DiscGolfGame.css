@@ -102,11 +102,6 @@
   font-size: 16px;
   padding: 11px 17px;
 }
-.hole-label strong {
-  font:
-    normal 30px Georgia,
-    serif;
-}
 .tools,
 .hands,
 .guides,
@@ -480,9 +475,6 @@
     gap: 7px;
     padding: 8px 11px;
   }
-  .hole-label strong {
-    font-size: 20px;
-  }
   .hole-label small {
     font-size: 9px;
   }
@@ -736,29 +728,98 @@
   pointer-events: none;
   z-index: 2;
 }
-.course-choice {
+.flight-game.golf-menu {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 10px;
+  align-items: center;
+  overflow: auto;
+  touch-action: pan-y;
+  background: linear-gradient(90deg, #0b2926 0%, #0b2926ed 26%, #0b292600 68%),
+    url('./golf-menu.svg') 72% center / cover;
 }
-.course-choice + .holes {
-  margin-top: 17px;
+.golf-choices {
+  position: relative;
+  z-index: 2;
+  width: min(410px, 46vw);
+  margin: 32px 0 56px 10vw;
 }
-.course-choice button {
-  flex-direction: column;
-  align-items: flex-start;
-  padding: 12px 16px;
-  gap: 2px;
-  background: #071b1759;
-  font:
-    20px Georgia,
-    serif;
+.golf-choices h1 {
+  font: normal clamp(44px, 5.4vw, 84px)/1.03 Georgia, serif;
+  color: #fff9e9;
+  letter-spacing: -.045em;
+  margin: 28px 0 38px;
 }
-.course-choice button small {
-  font:
-    12px system-ui,
-    sans-serif;
+.golf-choices .menu-back {
+  padding: 8px 12px;
+  margin-left: -12px;
   color: var(--sage);
+}
+.menu-back svg {
+  transform: rotate(180deg);
+  width: 16px;
+}
+.golf-choices .golf-choice {
+  width: 100%;
+  justify-content: space-between;
+  text-align: left;
+  padding: 19px 23px;
+  margin-bottom: 12px;
+  border: 1px solid #efffd54a;
+  background: #102d29cf;
+  font: 26px Georgia, serif;
+}
+.golf-choice small {
+  font: 13px/1.5 system-ui, sans-serif;
+}
+.golf-choice span small {
+  margin-top: 5px;
+}
+.golf-choices .golf-choice:focus-visible,
+.golf-choices h1 + .golf-choice {
+  color: #122c25;
+  background: var(--sage);
+}
+.golf-choices button:focus-visible {
+  outline: 2px solid #ffda87;
+  outline-offset: 3px;
+}
+.golf-choices .golf-choice:enabled:hover {
+  color: #122c25;
+  background: #f4fadf;
+}
+.golf-choices .golf-choice:disabled {
+  color: #a5b2ad;
+  border-color: #c8dbd126;
+  background: #1d3231cf;
+}
+.tools button:disabled {
+  opacity: .55;
+}
+@media (max-width: 720px) and (orientation: portrait) {
+  .flight-game.golf-menu {
+    align-items: end;
+    background: linear-gradient(transparent 20%, #0b2926e6 65%, #0b2926),
+      url('./golf-menu.svg') 84% top / auto 70% no-repeat, #0b2926;
+  }
+  .golf-choices {
+    width: 88vw;
+    margin: 32px auto max(24px, 5vh);
+  }
+  .golf-choices h1 {
+    margin: 12px 0 22px;
+    font-size: 42px;
+  }
+  .golf-choices .golf-choice {
+    font-size: 22px;
+    padding: 16px;
+  }
+  .flight-game header {
+    flex-wrap: wrap;
+  }
+}
+@media (max-height: 520px) {
+  .golf-choices { margin-block: 12px; }
+  .golf-choices h1 { font-size: 35px; margin: 5px 0 14px; }
+  .golf-choices .golf-choice { font-size: 21px; padding: 11px 16px; }
 }
 .inventory .attribution {
   font-size: 11px;

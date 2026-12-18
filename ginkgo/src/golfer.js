@@ -58,12 +58,13 @@ export function createGolfer(scene, group, outfit = 'player') {
   const hip = joint(root, 'pelvis');
   const spine = joint(hip, 'spine', 0, 0.165);
   const head = joint(spine, 'head', 0, 0.523, -0.028);
+  const maxi = outfit === 'maxi';
   const partner = outfit === 'partner';
   const practice = outfit !== 'player';
   const cream = 0xffedc3,
     skin = 0xeaa168,
-    jacketColor = partner ? 0x65703d : practice ? 0x8898aa : 0xf8661a,
-    trim = partner ? 0x343927 : practice ? 0x243249 : 0xd34914,
+    jacketColor = maxi ? 0x146ad3 : partner ? 0x65703d : practice ? 0x8898aa : 0xf8661a,
+    trim = maxi ? 0x141a25 : partner ? 0x343927 : practice ? 0x243249 : 0xd34914,
     trousers = 0x191922,
     pink = 0xff69a6,
     gold = 0xdba042,
@@ -162,7 +163,13 @@ export function createGolfer(scene, group, outfit = 'player') {
   coat.material = new T.MeshToonMaterial({ map: pattern });
   part(hip, trousers, 0, -0.047, 0, 0.202, 0.128, 0.153);
   const band = new T.CylinderGeometry(1, 1, 1, 32);
-  if (practice) {
+  if (maxi) {
+    // Two-tone hood and small reflective chevrons on the left chest.
+    part(spine, jacketColor, 0, 0.35, 0.138, 0.199, 0.133, 0.103);
+    part(spine, trim, 0, 0.419, 0.137, 0.177, 0.079, 0.085);
+    for (const y of [0.224, 0.249])
+      part(spine, 0xf4f8ff, -0.092, y, -0.13, 0.043, 0.006, 0.009).rotation.y = 0.4;
+  } else if (practice) {
     const box = new T.BoxGeometry();
     part(spine, trim, -0.103, 0.174, -0.144, 0.122, 0.139, 0.028, box);
     part(spine, cream, -0.103, 0.154, -0.161, 0.027, 0.03, 0.004, box);
@@ -224,15 +231,26 @@ export function createGolfer(scene, group, outfit = 'player') {
   const corner = practice ? V(0.032, -0.098, -0.133) : V(0.03, -0.087, -0.139);
   const smile = new T.QuadraticBezierCurve3(
     V(-corner.x, corner.y, corner.z),
-    practice ? V(0, -0.118, partner ? -0.134 : -0.142) : V(0, -0.106, -0.14),
+    practice ? V(0, -0.118, partner || maxi ? -0.134 : -0.142) : V(0, -0.106, -0.14),
     corner,
   );
   const mouth = new T.TubeGeometry(smile, 12, practice ? 0.005 : 0.004, 6);
   part(head, practice ? 0x602c24 : 0x994735, 0, 0, 0, 1, 1, 1, mouth);
   const tail = joint(head, 'ponytail', 0, -0.061, 0.164);
   if (practice) {
-    part(head, partner ? 0x252622 : 0x1e2e55, 0, 0.105, 0.01, 0.15, 0.163, 0.159);
-    part(head, partner ? 0x34352d : 0x253760, 0, 0.07, 0.008, 0.157, 0.066, 0.168, band);
+    if (maxi) {
+      const cap = 0x332a2a;
+      part(head, cap, 0, 0.073, 0.004, 0.151, 0.14, 0.159);
+      part(head, cap, 0, 0.051, 0.006, 0.151, 0.038, 0.16, band);
+      part(head, 0x241e21, 0, 0.036, 0.188, 0.122, 0.014, 0.131).rotation.x = 0.12;
+      part(head, 0x211d22, 0, 0.212, 0, 0.017, 0.01, 0.017);
+      part(head, 0xb38556, 0, 0.058, -0.145, 0.055, 0.034, 0.016);
+      part(head, 0x241e21, 0, 0.037, -0.154, 0.064, 0.009, 0.008);
+      part(head, 0x987149, 0, -0.003, 0.073, 0.132, 0.079, 0.079);
+    } else {
+      part(head, partner ? 0x252622 : 0x1e2e55, 0, 0.105, 0.01, 0.15, 0.163, 0.159);
+      part(head, partner ? 0x34352d : 0x253760, 0, 0.07, 0.008, 0.157, 0.066, 0.168, band);
+    }
     if (partner) {
       // Short blond hair under the cuff, sweeping out at the nape.
       part(head, 0xc09450, 0, 0.014, 0.069, 0.134, 0.071, 0.088);
@@ -245,15 +263,15 @@ export function createGolfer(scene, group, outfit = 'player') {
           [x * 1.08 + 0.008, -0.062 + Math.abs(x) * 0.18, z + 0.015],
         ]);
       }
-    } else {
+    } else if (!maxi) {
       part(head, 0x654738, 0, -0.117, -0.037, 0.094, 0.057, 0.098);
       part(head, ink, 0, -0.012, -0.148, 0.047, 0.009, 0.009);
     }
     for (const side of [-1, 1]) {
       part(head, skin, 0.122 * side, -0.026, 0, 0.023, 0.034, 0.02);
-      if (partner) {
+      if (partner || maxi) {
         part(head, ink, 0.053 * side, -0.021, -0.126, 0.012, 0.02, 0.009);
-        lock(head, 0xe7bf74, 0.022, [
+        lock(head, maxi ? 0xb18855 : 0xe7bf74, 0.022, [
           [0.126 * side, 0.047, -0.046],
           [0.128 * side, 0.017, -0.049],
           [0.119 * side, -0.017, -0.054],
@@ -359,7 +377,7 @@ export function createGolfer(scene, group, outfit = 'player') {
     const upper = joint(spine, 'shoulder' + side, 0.206 * side, 0.266, 0);
     const elbow = joint(upper, 'elbow' + side, 0, -0.322);
     const wrist = joint(elbow, 'wrist' + side, 0, -0.311);
-    garment(
+    const sleeve = garment(
       upper,
       elbow,
       jacketColor,
@@ -383,6 +401,16 @@ export function createGolfer(scene, group, outfit = 'player') {
       ],
       1.07,
     );
+    if (maxi) {
+      const pos = sleeve.geometry.attributes.position;
+      const colors = [];
+      for (let i = 0; i < pos.count; i++) {
+        const stripe = pos.getX(i) * side > 0 && Math.abs(pos.getZ(i)) < 0.045;
+        new T.Color(stripe ? trim : jacketColor).toArray(colors, 3 * i);
+      }
+      sleeve.geometry.setAttribute('color', new T.Float32BufferAttribute(colors, 3));
+      sleeve.material = new T.MeshToonMaterial({ vertexColors: true });
+    }
     part(elbow, trim, 0, -0.285, 0, 0.058, 0.052, 0.061, band);
     part(wrist, skin, 0, -0.029, 0, 0.039, 0.065, 0.035);
     for (let k = 0; k < 4; k++) part(wrist, skin, (k - 1.5) * 0.017, -0.079, 0, 0.01, 0.034, 0.014);

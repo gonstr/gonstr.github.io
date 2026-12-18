@@ -26,6 +26,29 @@ const rethrowLines = [
   'Nobody saw that. Especially you. I’m throwing again.',
 ];
 
+// Free play only retains the latest flight. Keep one human checkpoint per hole,
+// independent of any partner throws that happen before the player requests R.
+export function playerCheckpoint(entry, settings) {
+  const { history, throws, score, misses, herTree } = entry;
+  return { history, throws, score, misses, herTree, settings };
+}
+
+export function rethrowPlayer(entry, waitForPartner = false) {
+  if (!entry.checkpoint) return entry;
+  const { history, throws, score, misses, herTree } = entry.checkpoint;
+  return {
+    ...entry,
+    history, throws, score, misses, herTree,
+    checkpoint: null,
+    moment: null,
+    resultSeen: false,
+    walked: false,
+    answer: undefined,
+    partner: entry.partner && { ...entry.partner, turn: waitForPartner },
+    rethrowPending: waitForPartner,
+  };
+}
+
 export function finishThrow(entry, result, computer, freePlay, hole, roll = Math.random()) {
   const withDavid = matchFor(hole.n) === david;
   // His single declared rethrow leaves both lies and the stroke count untouched.
@@ -55,6 +78,10 @@ export function finishThrow(entry, result, computer, freePlay, hole, roll = Math
     if (away !== 0) turn = away > 0;
   }
   const paired = { ...next, partner: { ...next.partner, turn } };
+  if (computer && entry.rethrowPending) {
+    paired.partner.turn = false;
+    paired.rethrowPending = false;
+  }
   if (!hole.n) return paired;
   if (withDavid) {
     if (computer && holed(guest) && next.partner.throws === 1) {

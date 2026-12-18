@@ -1,0 +1,40 @@
+.room-entry form {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 10px;
+  margin-top: 24px;
+}
+.room-entry label { grid-column: 1 / -1; }
+.room-entry input {
+  min-width: 0;
+  border: 1px solid #ffffff50;
+  background: #0a2625c9;
+  padding: 14px;
+  color: white;
+  border-radius: 12px;
+  font: 18px monospace;
+  letter-spacing: .08em;
+}
+.room-entry form button, .room-banner button { background: #ffffff22; padding: 12px 22px; }
+.room-entry form button:disabled, .golfers button:disabled { opacity: .55; }
+.room-banner, .room-players > span {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.room-banner { margin-bottom: 16px; }
+.room-banner strong { font-size: 19px; letter-spacing: .06em; }
+.room-players > span button { font-size: 11px; padding: 6px; }
+.flight-game .online-notice {
+  position: absolute;
+  z-index: 3;
+  top: 15%;
+  left: 50%;
+  transform: translateX(-50%);
+  border-radius: 16px;
+  background: var(--mist);
+  padding: 10px 16px;
+  text-align: center;
+  pointer-events: none;
+}

@@ -186,8 +186,8 @@ export function lineUp(h, lie) {
   return (Math.atan2(goal.x - lie.x, goal.z - lie.z) * 180) / Math.PI;
 }
 export const longPuttDistance = 15;
-export function putting(h, lie) {
-  return distance(h, lie) <= 18;
+export function putting(h, lie, range = 18) {
+  return distance(h, lie) <= range;
 }
 // A single figure-eight sweep through the sweet spot. With distance the
 // target tightens and the dot crosses it faster. Each crossing is dead centre.
@@ -199,19 +199,19 @@ export function puttTarget(meters, ms) {
   const radius = clamp(1.75 / Math.max(1, meters), 0.105, 0.34);
   return { x, y, radius };
 }
-export function timedPutt(h, lie, { x, y }) {
+export function timedPutt(h, lie, { x, y }, range) {
   const scale = 1 + 0.58 * clamp((distance(h, lie) - 1) / 5, 0, 1);
-  return aimPutt(h, lie, x * scale, y * scale);
+  return aimPutt(h, lie, x * scale, y * scale, range);
 }
 
-export function aimPutt(h, lie, horizontal, vertical) {
-  const shot = stance(h, lie);
+export function aimPutt(h, lie, horizontal, vertical, range) {
+  const shot = stance(h, lie, defaults, range);
   shot.aim += horizontal * 3.6;
   shot.pitch += vertical * 3.8;
   return shot;
 }
-export function powerTarget(h, lie) {
-  return putting(h, lie)
+export function powerTarget(h, lie, putt = putting(h, lie)) {
+  return putt
     ? clamp(Math.round(distance(h, lie) / 0.28), 9, 82)
     : clamp(
         Math.round(distance(h, lie) / 1.11 + 2 * Math.max(0, ground(h, h.x, h.z) - ground(h, lie.x, lie.z))),
@@ -266,8 +266,8 @@ function straddle(h, lie, d) {
   return null;
 }
 
-export function stance(hole, lie, old = defaults) {
-  const putt = putting(hole, lie);
+export function stance(hole, lie, old = defaults, range) {
+  const putt = putting(hole, lie, range);
   const d = distance(hole, lie);
   const offset = putt && straddle(hole, lie, d);
   const release = offset || lie;
@@ -283,7 +283,7 @@ export function stance(hole, lie, old = defaults) {
     ...(offset && { straddle: offset }),
     aim: putt ? (Math.atan2(hole.x - release.x, hole.z - release.z) * 180) / Math.PI : lineUp(hole, lie),
     pitch: putt ? puttPitch : drivePitch(hole, lie),
-    power: powerTarget(hole, lie),
+    power: powerTarget(hole, lie, putt),
   };
 }
 
@@ -313,7 +313,7 @@ export function releaseThrow(settings, elapsedMs, random = Math.random) {
   const shot = { ...settings, ...chargePower(elapsedMs) };
   if (!shot.late || shot.style === 'PUTT') return shot;
 
-  const severity = missSeverity(elapsedMs);
+  const severity = missSeverity(elapsedMs) * (settings.drift ?? 1);
   const degrees = (limit) => Math.max(0.1, Math.round(limit * severity * 10) / 10);
   const direction = Math.floor(random() * 4);
   const horizontal = direction < 2;
@@ -335,10 +335,10 @@ export function launch(h, s, lie) {
   const release = s.straddle || lie;
   const yaw = (s.aim * Math.PI) / 180,
     pitch = (s.pitch * Math.PI) / 180;
-  const rate = isPerfect(s) ? 1 + perfectBonus / 100 : s.power / 100;
+  const rate = isPerfect(s) ? 1 + (s.perfectBonus ?? perfectBonus) / 100 : s.power / 100;
   // Softer putts shed the same fraction of speed over a shorter carry.
   const carry = Math.max(2.52, 0.28 * s.power);
-  const speed = putt ? 4 + rate * 18 : 4 + rate * (20 + mold.speed * 0.62);
+  const speed = putt ? 4 + rate * 18 : (4 + rate * (20 + mold.speed * 0.62)) * (s.speedFactor ?? 1);
   const dx = Math.sin(yaw),
     dz = Math.cos(yaw);
   return {

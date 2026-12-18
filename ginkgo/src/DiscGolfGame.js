@@ -1,5 +1,5 @@
 import { david, invitationFor, matchFor } from './matches';
-import { planRethrow, chooseThrow, finishThrow, partnerAtTee, nextStarter, holed } from './partner';
+import { playerCheckpoint, rethrowPlayer, planRethrow, chooseThrow, finishThrow, partnerAtTee, nextStarter, holed } from './partner';
 import React, { useLayoutEffect, useEffect, useMemo, useRef, useState } from 'react';
 import {
   timedPutt,
@@ -28,9 +28,14 @@ import { loadBest, recordBest } from './freePlay';
 import { loadPhysics } from './physics';
 import { woodsAudio } from './woodsAudio';
 import { createFairway } from './fairway';
+import { localPlayers } from './localGolfers';
+import { startLocal, localStance, recordLocal, advanceLocal, takeMulligan, playerCharge, playerTarget } from './localRound';
+import { Picker, LocalStatus, LocalScores } from './LocalPlay';
 import terrainUrl from './taby.bin';
 import { buildTaby } from './taby';
 import './DiscGolfGame.css';
+import './LocalPlay.css';
+import OnlinePlay, { onlineEnabled, invitationCode } from './OnlinePlay';
 
 const icons = {
   music:
@@ -174,14 +179,15 @@ const puttLoop = Array.from({ length: 121 }, (_, i) => {
   const phase = (i * Math.PI) / 60;
   return [-100 * Math.cos(phase), -33 * Math.sin(2 * phase)].join(',');
 }).join(' ');
-function PuttMeter({ meters, reading, released }) {
+function PuttMeter({ meters, reading, released, golfer }) {
   const dot = useRef();
   useLayoutEffect(() => {
     if (released) return;
     const start = performance.now();
     let frame;
     function tick(now) {
-      const p = puttTarget(meters, Math.max(0, now - start));
+      const elapsed = Math.max(0, now - start);
+      const p = golfer ? playerTarget(golfer, meters, elapsed) : puttTarget(meters, elapsed);
       // Sample what was actually drawn so slow frames don't shift the release.
       reading.current = p;
       dot.current.setAttribute('transform', 'translate(' + p.x * 100 + ' ' + -p.y * 100 + ')');
@@ -192,7 +198,7 @@ function PuttMeter({ meters, reading, released }) {
       cancelAnimationFrame(frame);
       reading.current = null;
     };
-  }, [meters, reading, released]);
+  }, [meters, reading, released, golfer]);
   return (
     <svg className={released ? 'putt-meter released' : 'putt-meter'} viewBox="-120 -52 240 104" aria-hidden="true">
       <polyline points={puttLoop} fill="none" stroke="#fffc" strokeWidth="2" strokeDasharray="2 5" />
@@ -252,7 +258,6 @@ function Scorecard({ card, current }) {
           <tr key={hole.n} aria-current={hole === current ? 'step' : undefined}>
             <th scope="row">
               <span>{hole.n}</span>
-              {hole.label}
             </th>
             <td>{hole.par}</td>
             <td>{score?.you ?? '–'}</td>
@@ -285,16 +290,41 @@ function signed(n) {
   return n > 0 ? '+' + n : String(n);
 }
 export default function DiscGolfGame({ onClose }) {
-  const [saved, setSaved] = useState(loadTee);
-  const [panel, setPanel] = useState('');
+  const [screen, setScreen] = useState(() => onlineEnabled && invitationCode() ? 'online' : 'main');
+  const [saved, setSaved] = useState(null);
+  const [lineup, setLineup] = useState(null);
+  const pickingCourse = screen === 'localCourses';
   const [taby, setTaby] = useState(null);
   const [terrainError, setTerrainError] = useState(false);
+  const restoring = screen === 'round' && saved.mode === 'taby' && !taby;
+  const menu = screen !== 'round' || restoring;
+  const back = screen === 'main' ? onClose : () => setScreen('main');
+  useEffect(() => {
+    if (!menu || screen === 'online') return;
+    function escape(event) {
+      if (event.key !== 'Escape' || event.repeat) return;
+      if (screen === 'main') onClose();
+      else setScreen(screen === 'players' ? 'localCourses' : 'main');
+    }
+    window.addEventListener('keydown', escape);
+    return () => window.removeEventListener('keydown', escape);
+  }, [menu, screen, onClose]);
+  function play(course) {
+    setLineup(null);
+    if (pickingCourse) {
+      setSaved({ mode: course === 'taby' ? 'taby' : 'free' });
+      setScreen('players');
+      return;
+    }
+    setSaved(loadTee(course));
+    setTerrainError(false);
+    setScreen('round');
+  }
   const [bests, setBests] = useState(() =>
     Object.fromEntries(starter.map((h) => [h.name, loadBest(h.name)])),
   );
-  const restoring = saved.mode === 'taby' && !taby;
   useEffect(() => {
-    if ((!restoring && panel !== 'course') || taby || terrainError) return;
+    if (!restoring || terrainError) return;
     const controller = new AbortController();
     fetch(terrainUrl, { signal: controller.signal })
       .then((response) => {
@@ -312,7 +342,63 @@ export default function DiscGolfGame({ onClose }) {
         if (!controller.signal.aborted) setTerrainError(true);
       });
     return () => controller.abort();
-  }, [panel, taby, terrainError, restoring]);
+  }, [terrainError, restoring]);
+
+  if (screen === 'online') {
+    return <OnlinePlay Round={Round} onMenu={back} {...{ bests, setBests }} />;
+  }
+  if (screen === 'players') {
+    return (
+      <Picker
+        course={saved.mode === 'taby' ? 'Täby Disc Golf' : 'Homeward'}
+        onBack={() => setScreen('localCourses')}
+        onPlay={(players) => {
+          setLineup(players);
+          setTerrainError(false);
+          setScreen('round');
+        }}
+      />
+    );
+  }
+  if (screen !== 'round') {
+    const main = screen === 'main';
+    return (
+      <div className="flight-game golf-menu" role="dialog" aria-modal="true" aria-label="Disc golf">
+        <section className="golf-choices" key={screen}>
+          <button className="menu-back" onClick={back}>
+            <Icon name={main ? 'close' : 'arrow'} /> {main ? 'Close' : 'Main menu'}
+          </button>
+          <h1>{main ? 'Disc golf' : 'Choose a course'}</h1>
+          {main ? (
+            <>
+              <button className="golf-choice" autoFocus onClick={() => setScreen('courses')}>
+                Singleplayer <Icon name="arrow" />
+              </button>
+              <button className="golf-choice" onClick={() => setScreen('localCourses')}>
+                <span>Local multiplayer<small>2–4 players on one PC</small></span>
+                <Icon name="arrow" />
+              </button>
+              <button className="golf-choice" disabled={!onlineEnabled} onClick={() => setScreen('online')}>
+                <span>Online multiplayer<small>{onlineEnabled ? 'Private rooms for 2–4 friends' : 'Coming soon'}</small></span>
+                <Icon name="arrow" />
+              </button>
+            </>
+          ) : (
+            <>
+              <button className="golf-choice" autoFocus onClick={() => play('homeward')}>
+                <span>Homeward<small>9 holes · {pickingCourse ? 'Local multiplayer' : 'Challenge or free play'}</small></span>
+                <Icon name="arrow" />
+              </button>
+              <button className="golf-choice" onClick={() => play('taby')}>
+                <span>Täby Disc Golf<small>18 holes · {pickingCourse ? 'Local multiplayer' : 'Story or free play'}</small></span>
+                <Icon name="arrow" />
+              </button>
+            </>
+          )}
+        </section>
+      </div>
+    );
+  }
   // Wait for the saved course before mounting the renderer or saving a new tee.
   if (restoring) {
     return (
@@ -320,8 +406,7 @@ export default function DiscGolfGame({ onClose }) {
         {terrainError ? (
           <section className="summary">
             <h2>Couldn’t load Täby</h2>
-            <button onClick={onClose}>Close</button>
-            <button onClick={() => setSaved({ mode: 'challenge' })}>Open First Flight</button>
+            <button onClick={back}>Main menu</button>
             <button className="next" onClick={() => setTerrainError(false)}>
               Retry
             </button>
@@ -332,12 +417,11 @@ export default function DiscGolfGame({ onClose }) {
       </div>
     );
   }
-  return (
-    <Round {...{ onClose, saved, panel, setPanel, taby, terrainError, setTerrainError, bests, setBests }} />
-  );
+  return <Round onMenu={back} {...{ saved, taby, bests, setBests, lineup }} />;
 }
 
-function Round({ onClose, saved, panel, setPanel, taby, terrainError, setTerrainError, bests, setBests }) {
+function Round({ onMenu, saved, taby, bests, setBests, lineup, online }) {
+  const [panel, setPanel] = useState('');
   const host = useRef(),
     pin = useRef(),
     engine = useRef(),
@@ -348,6 +432,7 @@ function Round({ onClose, saved, panel, setPanel, taby, terrainError, setTerrain
     leanTimer = useRef(),
     timer = useRef();
   const reading = useRef(null);
+  const checkpoint = useRef(null);
   const [ending, setEnding] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [showMap, setShowMap] = useState(true);
@@ -356,12 +441,18 @@ function Round({ onClose, saved, panel, setPanel, taby, terrainError, setTerrain
   const freePlay = mode !== 'challenge';
   const inTaby = mode === 'taby';
   const holes = inTaby ? taby : starter;
+  const [sharedPC, setLocal] = useState(() => !online && lineup && startLocal(lineup));
+  const local = online?.room.game || sharedPC;
+  const watching = !!online && online.seat !== local.turn;
+  const finishOnline = online?.finish;
+  const flight = online?.flight;
+  const remote = watching && online.aim;
+  const golfer = local && lineup[local.turn];
   const [completed, setCompleted] = useState(loadCompleted);
   const [unsaved, setUnsaved] = useState(false);
-  const [number, setNumber] = useState(() => teeIndex(saved, holes, completed));
+  const [number, setNumber] = useState(() => online?.room.number ?? teeIndex(saved, holes, completed));
   const [bestUnsaved, setBestUnsaved] = useState(false);
   const paused = useRef({});
-  const homeMode = useRef(inTaby ? 'challenge' : mode);
   const [round, setRound] = useState(() => {
     const initial = fresh(holes);
     if (inTaby && matchFor(holes[number].n) && typeof saved.paired?.opens === 'boolean') {
@@ -373,6 +464,7 @@ function Round({ onClose, saved, panel, setPanel, taby, terrainError, setTerrain
     return initial;
   });
   const [settings, setSettings] = useState(() => {
+    if (local) return localStance(local, lineup, holes[number]);
     const initial = stance(holes[number], tee);
     if (!freePlay) initial.disc = teeDisc(number);
     return initial;
@@ -385,9 +477,11 @@ function Round({ onClose, saved, panel, setPanel, taby, terrainError, setTerrain
   const [sound, setSound] = useState(true);
   const [error, setError] = useState(false);
   const hole = holes[number];
-  const entry = round[number];
-  const { history, throws, partner } = entry;
-  const invite = inTaby && invitationFor(hole.n);
+  const holeLabel = (h, i) => 'Hole ' + (h.n || i + 1) + '/' + (inTaby ? 18 : holes.length);
+  const entry = local ? local.players[local.turn] : round[number];
+  const { history, partner } = entry;
+  const throws = local ? entry.shots : entry.throws;
+  const invite = !local && inTaby && invitationFor(hole.n);
   const match = partner ? matchFor(hole.n) : invite;
   const guest = match?.name;
   const davidEnd = partner && match === david && Number(hole.n) === david.last;
@@ -411,6 +505,7 @@ function Round({ onClose, saved, panel, setPanel, taby, terrainError, setTerrain
   const opens = partner?.opens;
   const flower = partner?.flower;
   useEffect(() => {
+    if (lineup) return;
     saveTee(
       mode,
       hole,
@@ -418,7 +513,7 @@ function Round({ onClose, saved, panel, setPanel, taby, terrainError, setTerrain
         ? { opens, flower, scores: card.scores, rethrowHole: match === david ? rethrowHole : undefined }
         : undefined,
     );
-  }, [mode, hole, opens, flower, card, match, rethrowHole]);
+  }, [mode, hole, opens, flower, card, match, rethrowHole, lineup]);
   const computer = !!partner?.turn;
   const otherLie = partner?.last?.end || tee;
   const last = history.at(-1);
@@ -427,7 +522,7 @@ function Round({ onClose, saved, panel, setPanel, taby, terrainError, setTerrain
     () => progress(number, history, freePlay),
     [number, history, freePlay],
   );
-  const done = over && (!partner || holed(partner.last));
+  const done = local ? !!local.complete : over && (!partner || holed(partner.last));
   const invitation = done && invite && !entry.answer;
   const goodbye = done && hole.n === '18' && partner;
   const showResult = done && (davidEnd || goodbye) && !entry.resultSeen;
@@ -459,13 +554,13 @@ function Round({ onClose, saved, panel, setPanel, taby, terrainError, setTerrain
   const finished = freePlay ? done : passed;
   const best = bests[hole.name];
   useEffect(() => {
-    if (!freePlay || !over) return;
+    if (lineup || !freePlay || !over) return;
     const record = recordBest(hole.name, throws, best);
     setBestUnsaved(record.unsaved);
     if (record.best !== best) {
       setBests((scores) => ({ ...scores, [hole.name]: record.best }));
     }
-  }, [freePlay, over, hole.name, number, throws, best, setBests]);
+  }, [freePlay, over, hole.name, number, throws, best, setBests, lineup]);
   const step = steps[count];
   // Show credit at impact, while the landing notice is still on screen.
   const earned = phase === 'landing' && matches(step, landed);
@@ -478,7 +573,7 @@ function Round({ onClose, saved, panel, setPanel, taby, terrainError, setTerrain
     if (passed && number === completed) setCompleted(number + 1);
   }, [passed, number, completed]);
   useEffect(() => {
-    if (!completed) return;
+    if (lineup || !completed) return;
     try {
       // Replace legacy throw counts without rolling back progress from another tab.
       if (completed >= loadCompleted()) localStorage.setItem(saveKey, String(completed));
@@ -486,9 +581,27 @@ function Round({ onClose, saved, panel, setPanel, taby, terrainError, setTerrain
     } catch {
       setUnsaved(true);
     }
-  }, [completed]);
-  const ready = loaded && !cinematic && !computer && phase === 'ready' && !done && !error && !panel;
-  const putt = putting(hole, lie);
+  }, [completed, lineup]);
+  const ready = !watching && !flight && !local?.pending && loaded && !cinematic && !computer && phase === 'ready' && !done && !error && !panel;
+  const putt = putting(hole, lie, golfer?.puttRange);
+  useLayoutEffect(() => {
+    if (local && !local.complete && !local.pending) setSettings(localStance(local, lineup, hole));
+  }, [local, lineup, hole]);
+  function resetAim() {
+    setSettings(local ? localStance(local, lineup, hole, settings) : stance(hole, lie, settings));
+  }
+  function recordPending(game) {
+    return game.pending ? recordLocal(game, lineup, hole, game.pending) : game;
+  }
+  function decideRetry(retry) {
+    if (online) online.send(retry ? 'retry' : 'keep');
+    else setLocal(retry ? takeMulligan : recordPending);
+  }
+  function nextLocalHole() {
+    setLocal(advanceLocal);
+    setNumber(number + 1);
+    setLanded(null);
+  }
   const shot = useMemo(() => simulate(hole, settings, lie), [hole, lie, settings]);
   const { lean, power, style, disc, aim, pitch } = settings;
   const angle = style === 'RHBH' ? lean : -lean;
@@ -522,16 +635,25 @@ function Round({ onClose, saved, panel, setPanel, taby, terrainError, setTerrain
         pin.current,
         hole,
         (result, bot) => {
-          if (hole.id === 8 && result.result === 'Chains!') setEnding(true);
+          if (!lineup && hole.id === 8 && result.result === 'Chains!') setEnding(true);
           setLanded(result);
           setPhase('landing');
           timer.current = setTimeout(
             () => {
+              if (lineup) {
+                if (finishOnline) finishOnline();
+                else setLocal((game) => recordLocal(game, lineup, hole, result));
+                setPhase('ready');
+                return;
+              }
               const roll = Math.random();
+              const before = checkpoint.current;
               setRound((r) =>
-                r.map((entry, i) =>
-                  i === number ? finishThrow(entry, result, bot, freePlay, hole, roll) : entry,
-                ),
+                r.map((entry, i) => {
+                  if (i !== number) return entry;
+                  const next = finishThrow(entry, result, bot, freePlay, hole, roll);
+                  return !bot && before ? { ...next, checkpoint: before } : next;
+                }),
               );
               if (!bot) setSettings((s) => stance(hole, result.end, s));
               setPhase('ready');
@@ -556,6 +678,7 @@ function Round({ onClose, saved, panel, setPanel, taby, terrainError, setTerrain
             );
           } else setEnding(false);
         },
+        lineup && ((scene, group, h) => localPlayers(scene, group, h, lineup)),
       );
     } catch (e) {
       console.error(e);
@@ -566,9 +689,42 @@ function Round({ onClose, saved, panel, setPanel, taby, terrainError, setTerrain
       engine.current = null;
       clearTimeout(timer.current);
     };
-  }, [hole, number, loaded, freePlay]);
+  }, [hole, number, loaded, freePlay, lineup, finishOnline]);
+
+  // Send a short preview while aiming. The release itself is sampled locally.
+  const sendOnline = online?.send;
+  const aimTime = useRef(0);
   useEffect(() => {
-    if (!loaded || !engine.current) return;
+    if (!sendOnline || watching || done || flight || local.pending || !loaded ||
+        (phase !== 'ready' && phase !== 'charge')) return;
+    const timer = setTimeout(() => {
+      aimTime.current = performance.now();
+      sendOnline('aim', { plan: settings, charging: phase === 'charge' });
+    }, Math.max(0, aimTime.current + 100 - performance.now()));
+    return () => clearTimeout(timer);
+  }, [sendOnline, watching, done, flight, local, loaded, phase, settings]);
+
+  useEffect(() => {
+    if (remote && !flight && phase === 'ready') setSettings(remote.aim);
+  }, [remote, flight, phase]);
+  const playingFlight = useRef(null);
+  useEffect(() => {
+    if (!loaded || !engine.current || !flight || playingFlight.current === flight) return;
+    playingFlight.current = flight;
+    const final = flight.shot.settings;
+    setPanel('');
+    setSettings(final);
+    engine.current.configure(final, flight.shot, false, lie);
+    if (watching && isPerfect(final)) audio.current?.play('perfect');
+    engine.current.launch((event) => audio.current?.play(event), flight);
+    setPhase('flight');
+  }, [flight, loaded, lie, watching]);
+  useEffect(() => {
+    if (!loaded || !engine.current || flight || (local?.pending && !finishOnline)) return;
+    if (finishOnline && (done || local.pending)) {
+      engine.current.configure(settings, shot, false, lie);
+      return;
+    }
     if (entry.retry) {
       engine.current.story('rethrow');
       return;
@@ -601,7 +757,7 @@ function Round({ onClose, saved, panel, setPanel, taby, terrainError, setTerrain
       return () => cancelAnimationFrame(frame);
     } else if (!computer && (phase === 'ready' || phase === 'charge')) {
       engine.current.configure(settings, shot, preview && !done, lie, false, !!partner);
-      engine.current.charging(phase === 'charge' ? power / 100 : 0);
+      engine.current.charging(phase === 'charge' || remote?.charging ? power / 100 : 0);
     }
   }, [
     phase,
@@ -615,6 +771,10 @@ function Round({ onClose, saved, panel, setPanel, taby, terrainError, setTerrain
     loaded,
     scene,
     entry.retry,
+    local?.pending,
+    flight,
+    remote,
+    finishOnline,
     rethrowHole,
     computer,
     hole,
@@ -638,18 +798,16 @@ function Round({ onClose, saved, panel, setPanel, taby, terrainError, setTerrain
   function switchMode(target) {
     if (target === mode) return;
     cancel();
-    const course = target === 'taby' ? taby : starter;
-    if (!inTaby) homeMode.current = mode;
     const resume = paused.current[target];
     paused.current[mode] = { number, round, settings, selections: selections.current };
-    const start = course !== holes || (number === holes.length - 1 && passed) ? 0 : number;
+    const start = number === holes.length - 1 && passed ? 0 : number;
     const next = resume?.number ?? (target === 'challenge' ? Math.min(start, completed) : start);
-    const initial = resume?.settings ?? { ...stance(course[next], tee), disc: selections.current[number] };
+    const initial = resume?.settings ?? { ...stance(holes[next], tee), disc: selections.current[number] };
     if (!resume && target === 'challenge') initial.disc = teeDisc(next, initial.disc);
     selections.current = resume?.selections ?? { [next]: initial.disc };
     setSettings(initial);
     setNumber(next);
-    setRound(resume?.round ?? fresh(course));
+    setRound(resume?.round ?? fresh(holes));
     setMode(target);
     setLanded(null);
   }
@@ -686,11 +844,37 @@ function Round({ onClose, saved, panel, setPanel, taby, terrainError, setTerrain
     setPanel('');
     setNumber(i);
   }
-  function restartHole() {
-    clearTimeout(timer.current);
+  const throwing = phase === 'flight' || phase === 'landing';
+  const ownFlight = throwing && !computer;
+  const retryLabel = inTaby ? 'Rethrow' : 'Restart hole';
+  const canRetry = !inTaby || ownFlight || !!entry.checkpoint;
+  function retryThrow() {
+    if (!canRetry) return;
+    if (!inTaby) {
+      clearTimeout(timer.current);
+      setLanded(null);
+      setPhase('ready');
+      select(number, true);
+      return;
+    }
+
+    cancel();
+    const before = ownFlight ? checkpoint.current : entry.checkpoint;
+    const previousLie = before.history.at(-1)?.end || tee;
+    const next = { ...before.settings, power: stance(hole, previousLie).power, late: false };
+    if (next.style !== 'PUTT') selections.current[number] = next.disc;
+    setSettings(next);
+    setPanel('');
+    if (!ownFlight) {
+      // A disc already in the air belongs to the partner. Let it score normally.
+      setRound((r) => r.map((a, i) => (i === number ? rethrowPlayer(a, computer && throwing) : a)));
+      if (computer && throwing) return;
+    } else {
+      clearTimeout(timer.current);
+      engine.current.configure(next, simulate(hole, next, previousLie), preview, previousLie, false, !!partner);
+    }
     setLanded(null);
     setPhase('ready');
-    select(number, true);
   }
   function begin() {
     if (!ready || charge.current) return;
@@ -699,7 +883,9 @@ function Round({ onClose, saved, panel, setPanel, taby, terrainError, setTerrain
       if (reading.current === null) return;
       const value = reading.current;
       reading.current = null;
-      launch(timedPutt(hole, lie, value));
+      const puttShot = timedPutt(hole, lie, value, golfer?.puttRange);
+      if (local) puttShot.player = local.turn;
+      launch(puttShot);
       return;
     }
     const meter = { start: performance.now() };
@@ -707,7 +893,7 @@ function Round({ onClose, saved, panel, setPanel, taby, terrainError, setTerrain
     setPhase('charge');
     const tick = () => {
       if (charge.current !== meter) return;
-      const elapsed = performance.now() - meter.start;
+      const elapsed = playerCharge(performance.now() - meter.start, golfer);
       const sample = chargePower(elapsed);
       if (sample.late) powerMeter.current?.style.setProperty('--drift', missSeverity(elapsed));
       if (sample.power !== meter.power || sample.late !== meter.late) {
@@ -722,13 +908,23 @@ function Round({ onClose, saved, panel, setPanel, taby, terrainError, setTerrain
     if (!charge.current) return;
     const meter = charge.current;
     // Sample at release so a skipped frame cannot award or miss the bonus.
-    const shot = releaseThrow(settings, performance.now() - meter.start);
+    const shot = releaseThrow(settings, playerCharge(performance.now() - meter.start, golfer));
     charge.current = null;
     cancelAnimationFrame(meter.frame);
     if (isPerfect(shot)) fx('perfect');
     launch(shot);
   }
   function launch(final) {
+    if (online) {
+      if (watching || flight) return;
+      const recording = engine.current.record(final, lie);
+      if (online.send('throw', { flight: recording })) {
+        setSettings(final);
+        setPhase('sending');
+      } else setPhase('ready');
+      return;
+    }
+    checkpoint.current = inTaby && !local ? playerCheckpoint(entry, settings) : null;
     const path = simulate(hole, final, lie);
     setSettings(final);
     engine.current.configure(final, path, false, lie, false, !!partner);
@@ -742,6 +938,23 @@ function Round({ onClose, saved, panel, setPanel, taby, terrainError, setTerrain
   useEffect(() => {
     function down(e) {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (local?.pending) {
+        if (e.key === 'Escape' && online) onMenu();
+        if (watching) return;
+        if (e.repeat) return;
+        if (e.code === 'KeyR') decideRetry(true);
+        if (e.code === 'Enter' && e.target.tagName !== 'BUTTON') {
+          e.preventDefault();
+          decideRetry(false);
+        }
+        return;
+      }
+      const retryKey = !local && e.code === 'KeyR' && !e.repeat && loaded && !error;
+      if (inTaby && retryKey && !panel && !entry.retry) {
+        e.preventDefault();
+        retryThrow();
+        return;
+      }
       if (invitation || entry.retry) return;
       if (showResult) {
         if (e.repeat) return;
@@ -760,18 +973,22 @@ function Round({ onClose, saved, panel, setPanel, taby, terrainError, setTerrain
         return;
       }
       if (!audio.current && e.key !== 'Escape') fx();
-      if (loaded && !error && e.code === 'KeyR' && !e.repeat && (!panel || panel === 'challenges')) {
+      if (!inTaby && retryKey && (!panel || panel === 'challenges')) {
         e.preventDefault();
-        restartHole();
+        retryThrow();
         return;
       }
       if (computer && e.key !== 'Escape') return;
       if (phase === 'ready' && !e.repeat) {
+        if (local && (e.code === 'KeyC' || e.code === 'KeyH')) {
+          if (!done) toggle('scorecard');
+          return;
+        }
         if (e.code === 'KeyC' && (!freePlay || partner)) {
           toggle(partner ? 'scorecard' : 'challenges');
           return;
         }
-        if (e.code === 'KeyB' && !done && !putt) {
+        if (!watching && e.code === 'KeyB' && !done && !putt) {
           toggle('bag');
           return;
         }
@@ -794,7 +1011,7 @@ function Round({ onClose, saved, panel, setPanel, taby, terrainError, setTerrain
       }
       if (e.key === 'Escape') {
         if (charge.current || pointer.current) cancel();
-        else onClose();
+        else onMenu();
         return;
       }
       if (e.code === 'Space') {
@@ -815,7 +1032,7 @@ function Round({ onClose, saved, panel, setPanel, taby, terrainError, setTerrain
           update({ lean: 0 });
           break;
         case 'KeyQ':
-          if (ready) setSettings(stance(hole, lie, settings));
+          if (ready) resetAim();
           break;
         case 'ArrowLeft':
           update({ aim: aim - 0.5 });
@@ -894,7 +1111,7 @@ function Round({ onClose, saved, panel, setPanel, taby, terrainError, setTerrain
   const panelTitle = { challenges: 'Challenges', bag: 'Your bag', scorecard: 'Scorecard', course: 'Holes' }[
     panel
   ];
-  const busy = phase !== 'ready' || computer;
+  const busy = phase !== 'ready' || computer || !!local?.pending;
   const charging = phase === 'charge';
   const released = !computer && phase === 'flight';
   const perfect = isPerfect(settings);
@@ -925,6 +1142,13 @@ function Round({ onClose, saved, panel, setPanel, taby, terrainError, setTerrain
       >
         {Math.round(distance(lie, hole))} m
       </div>
+      {online && !done && (
+        <div className="online-notice" role="status">
+          {online.error || (!online.connected[local.turn] ? golfer.name + ' is reconnecting…'
+            : watching ? 'Watching ' + golfer.name + ' · You play ' + lineup[online.seat].name
+            : 'Your turn · ' + golfer.name)}
+        </div>
+      )}
       {entry.retry ? (
         <section className="summary invitation" role="status">
           <small>David</small>
@@ -933,7 +1157,7 @@ function Round({ onClose, saved, panel, setPanel, taby, terrainError, setTerrain
       ) : invitation ? (
         <section className="summary invitation" role="dialog" aria-label="Play together">
           <small>
-            {guest} · {hole.n} · {hole.label}
+            {guest} · {holeLabel(hole, number)}
           </small>
           <h2>
             {invite === david
@@ -966,13 +1190,11 @@ function Round({ onClose, saved, panel, setPanel, taby, terrainError, setTerrain
               <button
                 className="hole-label"
                 disabled={busy}
-                onClick={() => toggle('course')}
-                title="Holes · H"
+                onClick={() => toggle(local ? 'scorecard' : 'course')}
+                title={local ? 'Scorecard · C' : 'Holes · H'}
               >
-                <strong>{hole.n || String(number + 1).padStart(2, '0')}</strong>
                 <span>
-                  {hole.name}
-                  {freePlay && ' · Free Play'}
+                  {holeLabel(hole, number)}
                   <small>
                     Par {hole.par} ·{' '}
                     {inTaby && !(computer ? partner.throws : throws)
@@ -989,6 +1211,9 @@ function Round({ onClose, saved, panel, setPanel, taby, terrainError, setTerrain
                   </small>
                 </span>
               </button>
+              {local && !done && !panel && (
+                <LocalStatus game={local} lineup={lineup} busy={busy} onScores={() => toggle('scorecard')} />
+              )}
               {partner && !done && !panel && (
                 <div className="match-status">
                   <div className="turn-score" role="status">
@@ -1014,9 +1239,9 @@ function Round({ onClose, saved, panel, setPanel, taby, terrainError, setTerrain
               )}
             </div>
             <div className="tools">
-              {!done && (
-                <button title="Restart hole · R" disabled={!loaded || error} onClick={restartHole}>
-                  <kbd>R</kbd> Restart hole
+              {!local && !done && (
+                <button title={retryLabel + ' · R'} disabled={!loaded || error || !canRetry} onClick={retryThrow}>
+                  <kbd>R</kbd> {retryLabel}
                 </button>
               )}
               <button title="Map · M" aria-pressed={showMap} onClick={() => setShowMap(!showMap)}>
@@ -1052,8 +1277,8 @@ function Round({ onClose, saved, panel, setPanel, taby, terrainError, setTerrain
               >
                 <Icon name={sound ? 'sound' : 'mute'} />
               </button>
-              <button title="Close game" onClick={onClose}>
-                <Icon name="close" />
+              <button title="Main menu · Esc" onClick={onMenu}>
+                Main menu
               </button>
             </div>
           </header>
@@ -1111,7 +1336,7 @@ function Round({ onClose, saved, panel, setPanel, taby, terrainError, setTerrain
             </div>
           )}
           {((ready && putt) || (released && style === 'PUTT')) && (
-            <PuttMeter meters={distance(lie, hole)} reading={reading} released={released} />
+            <PuttMeter golfer={golfer} meters={distance(lie, hole)} reading={reading} released={released} />
           )}
           {(ready || charging) && (
             <>
@@ -1156,7 +1381,7 @@ function Round({ onClose, saved, panel, setPanel, taby, terrainError, setTerrain
                     <>
                       <button
                         title="Recenter · Q"
-                        onClick={() => setSettings(stance(hole, lie, settings))}
+                        onClick={resetAim}
                         disabled={busy}
                       >
                         Aim {pitch.toFixed(1)}°
@@ -1204,7 +1429,7 @@ function Round({ onClose, saved, panel, setPanel, taby, terrainError, setTerrain
           {released && perfect && (
             <div className="meter perfect-release released" role="status">
               <strong>Perfect release!</strong>
-              <small>+{perfectBonus}% power</small>
+              <small>+{settings.perfectBonus ?? perfectBonus}% power</small>
             </div>
           )}
           {phase === 'landing' && (
@@ -1216,7 +1441,39 @@ function Round({ onClose, saved, panel, setPanel, taby, terrainError, setTerrain
               {landed.result} · {landed.travel.toFixed(1)} m
             </div>
           )}
-          {done && !panel && (
+          {local?.pending && (
+            <section className="summary" role="dialog" aria-label="David’s mulligan">
+              <h2>David’s throw</h2>
+              <p>{local.pending.result} · {Math.round(distance(local.pending.end, hole))} m left</p>
+              {watching ? <p>Waiting for David’s decision…</p> : <>
+                <button onClick={() => decideRetry(true)}>Use free rethrow <kbd>R</kbd></button>
+                <button className="next" onClick={() => decideRetry(false)}>Keep throw <kbd>Enter</kbd></button>
+              </>}
+            </section>
+          )}
+          {local && done && !panel && (
+            <div className="veil">
+              <section className="inventory local-summary" role="dialog" aria-label="Local scores">
+                <h2>{lastHole ? 'Round complete' : holeLabel(hole, number) + ' complete'}</h2>
+                <LocalScores game={local} lineup={lineup} final={lastHole} />
+                <button onClick={onMenu}>Main menu</button>
+                {online ? online.seat === 0 ? (
+                  <button className="next" onClick={() => online.send('next')}>
+                    {lastHole ? 'Play again' : 'Next hole'}
+                  </button>
+                ) : <p>Waiting for the host…</p> : lastHole ? (
+                  <button className="next" onClick={() => {
+                    setNumber(0);
+                    setLocal(startLocal(lineup));
+                    setLanded(null);
+                  }}>Play again</button>
+                ) : (
+                  <button className="next" onClick={nextLocalHole}>Next hole <Icon name="arrow" /></button>
+                )}
+              </section>
+            </div>
+          )}
+          {!local && done && !panel && (
             <section
               className={
                 goodbye ? 'summary match-result' : hole.id === 8 || scene ? 'summary homecoming' : 'summary'
@@ -1283,8 +1540,8 @@ function Round({ onClose, saved, panel, setPanel, taby, terrainError, setTerrain
               {!freePlay && unsaved && <small>Progress is available in this tab only.</small>}
               {passed && <button onClick={() => toggle('challenges')}>Challenges</button>}
               {freePlay && <button onClick={() => toggle('course')}>Holes</button>}
-              <button className={!finished ? 'next' : ''} onClick={restartHole}>
-                <kbd>R</kbd> Restart hole
+              <button className={!finished ? 'next' : ''} onClick={retryThrow}>
+                <kbd>R</kbd> {retryLabel}
               </button>
               {finished && (
                 <button className="next" onClick={() => select(nextHole, true, true)}>
@@ -1316,12 +1573,12 @@ function Round({ onClose, saved, panel, setPanel, taby, terrainError, setTerrain
               </button>
             </div>
             {panel === 'scorecard' ? (
-              <Scorecard card={card} current={hole} />
+              local ? <LocalScores game={local} lineup={lineup} par={hole.par} /> : <Scorecard card={card} current={hole} />
             ) : panel === 'challenges' ? (
               <>
                 <div className="lesson">
                   <strong>
-                    {hole.name} · Finish in {limit} throws or fewer
+                    {holeLabel(hole, number)} · Finish in {limit} throws or fewer
                   </strong>
                   {steps.map((item, i) => (
                     <div key={item.title}>
@@ -1342,8 +1599,8 @@ function Round({ onClose, saved, panel, setPanel, taby, terrainError, setTerrain
                   )}
                 </div>
                 <button onClick={() => toggle('course')}>Holes</button>
-                <button onClick={restartHole}>
-                  <kbd>R</kbd> Restart hole
+                <button onClick={retryThrow}>
+                  <kbd>R</kbd> {retryLabel}
                 </button>
                 <button onClick={() => toggle('challenges')}>Back to game</button>
               </>
@@ -1378,25 +1635,6 @@ function Round({ onClose, saved, panel, setPanel, taby, terrainError, setTerrain
               </>
             ) : (
               <>
-                <div className="course-choice" role="group" aria-label="Course">
-                  <button aria-pressed={!inTaby} onClick={() => inTaby && switchMode(homeMode.current)}>
-                    First Flight <small>9 holes · Challenge &amp; Free Play</small>
-                  </button>
-                  <button
-                    aria-pressed={inTaby}
-                    disabled={!taby && !terrainError}
-                    onClick={() => (terrainError ? setTerrainError(false) : switchMode('taby'))}
-                  >
-                    Täby Discgolfbana{' '}
-                    <small>
-                      {terrainError
-                        ? 'Retry download'
-                        : taby
-                          ? '18 holes · Free Play & Story Mode'
-                          : 'Loading terrain…'}
-                    </small>
-                  </button>
-                </div>
                 {!inTaby && (
                   <div className="play-modes" role="group" aria-label="Play mode">
                     <button aria-pressed={!freePlay} onClick={() => switchMode('challenge')}>
@@ -1422,9 +1660,8 @@ function Round({ onClose, saved, panel, setPanel, taby, terrainError, setTerrain
                       aria-current={number === i}
                       onClick={() => select(i, freePlay && round[i].history.at(-1)?.result === 'Chains!')}
                     >
-                      <b>{h.n || String(i + 1).padStart(2, '0')}</b>
                       <span>
-                        {h.label || h.name}
+                        <b>{holeLabel(h, i)}</b>
                         <small>
                           Par {h.par} · {Math.round(h.length)} m · {signed(h.elevation.at(-1))} m
                         </small>
