@@ -83,8 +83,7 @@
 .throw-reference {
   position: absolute;
   bottom: calc(100% + 10px);
-  left: 50%;
-  transform: translateX(-50%);
+  right: 0;
   display: grid;
   grid-template-columns: repeat(2, 1fr);
   width: min(100%, 230px);
@@ -158,11 +157,11 @@
   padding: 2px 4px;
 }
 .flight-game footer {
-  max-width: 1160px;
-  margin-inline: auto;
+  justify-content: flex-end;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
+.hands { margin-right: auto; }
 .hands, .shot-actions, .guides, .tilt {
   display: flex;
   align-items: center;

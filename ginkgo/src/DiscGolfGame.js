@@ -1464,13 +1464,6 @@ function Round({ onMenu, saved, taby, bests, setBests, lineup, online, special =
                         </>
                       )}
                     </button>
-                    {!putt && (
-                      <button disabled={busy} onClick={changeStyle} title="Switch throwing style · F">
-                        <span className="style-name">{style === 'RHBH' ? 'Backhand' : 'Forehand'}</span>
-                        <span className="compact">{style === 'RHBH' ? 'BH' : 'FH'}</span>
-                        <kbd>F</kbd>
-                      </button>
-                    )}
                   </div>
                 </>
               )}
@@ -1502,48 +1495,54 @@ function Round({ onMenu, saved, taby, bests, setBests, lineup, online, special =
                   </button>
                 )}
               </div>
-              {(ready || charging) && (
-                <div className="guides">
-                  {!putt && (
-                    <div className="tilt">
-                      {leanButton(-1, 'A')}
-                      <span className="tilt-name">
-                        {angle === 0 ? 'Flat' : (angle < 0 ? 'Hyzer ' : 'Anhyzer ') + Math.abs(angle) + '°'}
-                      </span>
-                      <span className="compact">{lean}°</span>
-                      {leanButton(1, 'D')}
-                    </div>
-                  )}
-                  {putt ? (
-                    <button className="hold" title="Putt in the centre · Space" onClick={begin}>
-                      Putt <kbd>Space</kbd>
+              {/* Reserve the throw controls' space so a touch release cannot also hit Restart. */}
+              <div className="guides" style={{ visibility: ready || charging ? 'visible' : 'hidden' }}>
+                {!putt && (
+                  <button disabled={busy} onClick={changeStyle} title="Switch throwing style · F">
+                    <span className="style-name">{style === 'RHBH' ? 'Backhand' : 'Forehand'}</span>
+                    <span className="compact">{style === 'RHBH' ? 'BH' : 'FH'}</span>
+                    <kbd>F</kbd>
+                  </button>
+                )}
+                {!putt && (
+                  <div className="tilt">
+                    {leanButton(-1, 'A')}
+                    <span className="tilt-name">
+                      {angle === 0 ? 'Flat' : (angle < 0 ? 'Hyzer ' : 'Anhyzer ') + Math.abs(angle) + '°'}
+                    </span>
+                    <span className="compact">{lean}°</span>
+                    {leanButton(1, 'D')}
+                  </div>
+                )}
+                {putt ? (
+                  <button className="hold" title="Putt in the centre · Space" onClick={begin}>
+                    Putt <kbd>Space</kbd>
+                  </button>
+                ) : (
+                  <>
+                    <button
+                      title="Recenter · Q"
+                      onClick={resetAim}
+                      disabled={busy}
+                    >
+                      <span className="pitch-label">Aim</span>{pitch.toFixed(1)}°
                     </button>
-                  ) : (
-                    <>
-                      <button
-                        title="Recenter · Q"
-                        onClick={resetAim}
-                        disabled={busy}
-                      >
-                        <span className="pitch-label">Aim</span>{pitch.toFixed(1)}°
-                      </button>
-                      <button
-                        className="hold"
-                        title="Drag to aim, hold Space, Esc to cancel"
-                        onPointerDown={(e) => {
-                          if (e.button !== 0) return;
-                          e.currentTarget.setPointerCapture(e.pointerId);
-                          begin();
-                        }}
-                        onPointerUp={release}
-                        onPointerCancel={cancel}
-                      >
-                        {charging ? 'Release' : <>Throw <kbd>Space</kbd><small>Hold</small></>}
-                      </button>
-                    </>
-                  )}
-                </div>
-              )}
+                    <button
+                      className="hold"
+                      title="Drag to aim, hold Space, Esc to cancel"
+                      onPointerDown={(e) => {
+                        if (e.button !== 0) return;
+                        e.currentTarget.setPointerCapture(e.pointerId);
+                        begin();
+                      }}
+                      onPointerUp={release}
+                      onPointerCancel={cancel}
+                    >
+                      {charging ? 'Release' : <>Throw <kbd>Space</kbd><small>Hold</small></>}
+                    </button>
+                  </>
+                )}
+              </div>
             </footer>
           )}
           {(charging || remoteCharge || (released && style !== 'PUTT' && !perfect && !settings.late)) && (
