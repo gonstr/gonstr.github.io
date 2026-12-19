@@ -83,33 +83,42 @@
 .throw-reference {
   position: absolute;
   bottom: calc(100% + 10px);
-  right: 0;
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  width: min(100%, 230px);
-  margin: 0;
-  padding: 8px 0;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  padding: 6px 0;
   border: 1px solid #ffffff30;
   border-radius: 16px;
   background: #102922e6;
   text-align: center;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
 }
-.throw-reference div + div {
+.throw-reference > * {
+  width: min(32vw, 108px);
+}
+.throw-reference > div + div {
   border-left: 1px solid #ffffff30;
 }
-.throw-reference dt {
+.flight-game footer .throw-reference button {
+  flex-direction: column;
+  width: min(24vw, 84px);
+  gap: 0;
+  padding: 0;
+  border-left: 1px solid #ffffff30;
+  border-radius: 0 12px 12px 0;
+}
+.throw-reference small {
   font-size: clamp(11px, 3vw, 12px);
   color: var(--sage);
 }
-.throw-reference dd {
-  margin: 0;
-  font-size: 17px;
-  font-weight: 700;
+.throw-reference small kbd {
+  font-size: 10px;
+  padding: 0 3px;
 }
-.throw-reference div:last-child dd {
-  color: #ffda87;
+.throw-reference strong { font-size: 17px; }
+.throw-reference > div:last-of-type strong { color: #ffda87; }
+@media (min-width: 1420px) {
+  .throw-reference { bottom: 50%; transform: translate(-50%, 50%); }
 }
 .flight-game header button,
 .flight-game footer button {
@@ -176,14 +185,14 @@
 footer .compact, .hold small {
   display: none;
 }
-.shot-actions button[aria-pressed="true"] {
+.hands .assist[aria-pressed="true"] {
   color: #ffda87;
 }
-.shot-actions button[aria-pressed="false"] svg,
-.shot-actions button:disabled {
+.hands .assist[aria-pressed="false"] svg,
+.hands .assist:disabled, .shot-actions button:disabled {
   opacity: .58;
 }
-.shot-actions svg { width: 17px; height: 17px; }
+.assist svg, .shot-actions svg { width: 17px; height: 17px; }
 .flight-game footer .hold {
   font-weight: 650;
   border: 1px solid #ffffff70;
@@ -191,7 +200,9 @@ footer .compact, .hold small {
   min-width: 112px;
   margin-left: 8px;
 }
-.tilt-name { min-width: 90px; text-align: center; }
+.flight-game footer .tilt button { padding-inline: 7px; }
+.tilt-name { font-size: 13px; }
+.tilt { margin-inline: 6px; }
 .hands .bag-key {
   text-align: left;
   font-weight: 650;
@@ -208,8 +219,8 @@ footer .compact, .hold small {
 
 @media (max-width: 1060px) {
   .flight-game footer button { padding-inline: 6px; font-size: 13px; gap: 5px; }
-  .bag-key svg, .pitch-label { display: none; }
-  .tilt-name { min-width: 78px; }
+  .bag-key svg { display: none; }
+  .tilt { margin-inline: 0; }
 }
 @media (max-width: 900px) {
   .flight-game footer {

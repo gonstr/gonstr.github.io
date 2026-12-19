@@ -1431,45 +1431,55 @@ function Round({ onMenu, saved, taby, bests, setBests, lineup, online, special =
           )}
           {!done && !panel && !pending && (
             <footer>
-              {(ready || charging) && (
-                <>
-                  {ready && !preview && !putt && (
-                    <dl className="throw-reference" aria-label="Throw estimate">
-                      <div>
-                        <dt>Carry at {previewPower}%</dt>
-                        <dd>≈ {Math.round(shot.travel)} m</dd>
-                      </div>
-                      <div>
-                        <dt>Left to basket</dt>
-                        <dd>{Math.round(distance(lie, hole))} m</dd>
-                      </div>
-                    </dl>
+              {ready && !putt && (
+                <div className="throw-reference" role="group" aria-label="Throw estimate">
+                  {!preview && (
+                    <div>
+                      <small>Carry at {previewPower}%</small>
+                      <strong>≈ {Math.round(shot.travel)} m</strong>
+                    </div>
                   )}
-                  <div className="hands">
-                    <button
-                      className="bag-key"
-                      title={putt ? 'Automatic putter' : 'Open bag · B'}
-                      disabled={busy || putt}
-                      onClick={() => toggle('bag')}
-                    >
-                      <i style={{ background: bag[disc].color }} />
-                      <span>
-                        {bag[disc].name}
-                        <small>{numbers(bag[disc])}</small>
-                      </span>
-                      {!putt && (
-                        <>
-                          <Icon name="bag" />
-                          <kbd>B</kbd>
-                        </>
-                      )}
-                    </button>
+                  <div>
+                    <small>Left to basket</small>
+                    <strong>{Math.round(distance(lie, hole))} m</strong>
                   </div>
-                </>
+                  <button title="Recenter · Q" aria-keyshortcuts="Q" onClick={resetAim}>
+                    <small>Pitch <kbd>Q</kbd></small>
+                    <strong>{pitch.toFixed(1)}°</strong>
+                  </button>
+                </div>
               )}
-              <div className="shot-actions">
+              <div className="hands">
+                {(ready || charging) && (
+                  <button
+                    className="bag-key"
+                    title={putt ? 'Automatic putter' : 'Open bag · B'}
+                    disabled={busy || putt}
+                    onClick={() => toggle('bag')}
+                  >
+                    <i style={{ background: bag[disc].color }} />
+                    <span>
+                      {bag[disc].name}
+                      <small>{numbers(bag[disc])}</small>
+                    </span>
+                    {!putt && (
+                      <>
+                        <Icon name="bag" />
+                        <kbd>B</kbd>
+                      </>
+                    )}
+                  </button>
+                )}
+                {(ready || charging) && !putt && (
+                  <button disabled={busy} onClick={changeStyle} title="Switch throwing style · F">
+                    <span className="style-name">{style === 'RHBH' ? 'Backhand' : 'Forehand'}</span>
+                    <span className="compact">{style === 'RHBH' ? 'BH' : 'FH'}</span>
+                    <kbd>F</kbd>
+                  </button>
+                )}
                 {!putt && (
                   <button
+                    className="assist"
                     title={local ? (preview ? 'Flight path · Fixed for everyone' : 'Short guide · Fixed for everyone') : 'Flight preview · V'}
                     aria-label="Aim assist"
                     aria-keyshortcuts={local ? undefined : 'V'}
@@ -1482,6 +1492,8 @@ function Round({ onMenu, saved, taby, bests, setBests, lineup, online, special =
                     {!local && <kbd>V</kbd>}
                   </button>
                 )}
+              </div>
+              <div className="shot-actions">
                 {!local && (
                   <button
                     title={retryLabel + ' · R'}
@@ -1498,13 +1510,6 @@ function Round({ onMenu, saved, taby, bests, setBests, lineup, online, special =
               {/* Reserve the throw controls' space so a touch release cannot also hit Restart. */}
               <div className="guides" style={{ visibility: ready || charging ? 'visible' : 'hidden' }}>
                 {!putt && (
-                  <button disabled={busy} onClick={changeStyle} title="Switch throwing style · F">
-                    <span className="style-name">{style === 'RHBH' ? 'Backhand' : 'Forehand'}</span>
-                    <span className="compact">{style === 'RHBH' ? 'BH' : 'FH'}</span>
-                    <kbd>F</kbd>
-                  </button>
-                )}
-                {!putt && (
                   <div className="tilt">
                     {leanButton(-1, 'A')}
                     <span className="tilt-name">
@@ -1519,28 +1524,19 @@ function Round({ onMenu, saved, taby, bests, setBests, lineup, online, special =
                     Putt <kbd>Space</kbd>
                   </button>
                 ) : (
-                  <>
-                    <button
-                      title="Recenter · Q"
-                      onClick={resetAim}
-                      disabled={busy}
-                    >
-                      <span className="pitch-label">Aim</span>{pitch.toFixed(1)}°
-                    </button>
-                    <button
-                      className="hold"
-                      title="Drag to aim, hold Space, Esc to cancel"
-                      onPointerDown={(e) => {
-                        if (e.button !== 0) return;
-                        e.currentTarget.setPointerCapture(e.pointerId);
-                        begin();
-                      }}
-                      onPointerUp={release}
-                      onPointerCancel={cancel}
-                    >
-                      {charging ? 'Release' : <>Throw <kbd>Space</kbd><small>Hold</small></>}
-                    </button>
-                  </>
+                  <button
+                    className="hold"
+                    title="Drag to aim, hold Space, Esc to cancel"
+                    onPointerDown={(e) => {
+                      if (e.button !== 0) return;
+                      e.currentTarget.setPointerCapture(e.pointerId);
+                      begin();
+                    }}
+                    onPointerUp={release}
+                    onPointerCancel={cancel}
+                  >
+                    {charging ? 'Release' : <>Throw <kbd>Space</kbd><small>Hold</small></>}
+                  </button>
                 )}
               </div>
             </footer>
