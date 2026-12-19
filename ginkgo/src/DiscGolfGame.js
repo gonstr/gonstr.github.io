@@ -511,7 +511,6 @@ function Round({ onMenu, saved, taby, bests, setBests, lineup, online, special =
   const soloGolfer = saved.golfer;
   const golfer = local ? lineup[local.turn] : soloGolfer;
   const ranges = useMemo(() => bagRanges(golfer), [golfer]);
-  const mulliganUsed = useRef(false);
   const [completed, setCompleted] = useState(loadCompleted);
   const [unsaved, setUnsaved] = useState(false);
   const [number, setNumber] = useState(() => online?.room.number ?? teeIndex(saved, holes, completed));
@@ -535,7 +534,7 @@ function Round({ onMenu, saved, taby, bests, setBests, lineup, online, special =
   // Remember each hole's bag selection separately from the automatic putter.
   const selections = useRef({ [number]: settings.disc });
   const [phase, setPhase] = useState('ready');
-  const pending = phase === 'mulligan' ? landed : local?.pending;
+  const pending = local?.pending;
   const [soloPreview, setPreview] = useState(special);
   const preview = online ? online.room.preview !== false : lineup ? saved.preview : soloPreview;
   const [music, setMusic] = useState(true);
@@ -661,16 +660,6 @@ function Round({ onMenu, saved, taby, bests, setBests, lineup, online, special =
     return game.pending ? recordLocal(game, lineup, hole, game.pending) : game;
   }
   function decideRetry(retry) {
-    if (phase === 'mulligan') {
-      if (retry) {
-        mulliganUsed.current = true;
-        retryThrow();
-        return;
-      }
-      setPhase('ready');
-      setLanded(null);
-      return;
-    }
     if (online) online.send(retry ? 'retry' : 'keep');
     else setLocal(retry ? takeMulligan : recordPending);
   }
@@ -745,8 +734,7 @@ function Round({ onMenu, saved, taby, bests, setBests, lineup, online, special =
                 }),
               );
               if (!bot) setSettings((s) => golferStance(soloGolfer, hole, result.end, s));
-              const offerRetry = soloGolfer?.mulligan && !mulliganUsed.current && result.result !== 'Chains!';
-              setPhase(offerRetry ? 'mulligan' : 'ready');
+              setPhase('ready');
             },
             result.result === 'Chains!' ? 750 : 1100,
           );
@@ -916,7 +904,6 @@ function Round({ onMenu, saved, taby, bests, setBests, lineup, online, special =
   const nextHole = lastHole ? 0 : hole.n === '8A' ? 8 : number + 1;
   function select(i, reset = false, advance = false) {
     if (!freePlay && i > completed) return;
-    if (advance && lastHole) mulliganUsed.current = false;
     cancel();
     // The picker can jump ahead in a paired round, or return to a paused lie.
     const target = story && matchFor(holes[i].n);
@@ -952,7 +939,7 @@ function Round({ onMenu, saved, taby, bests, setBests, lineup, online, special =
   const canRetry = !inTaby || ownFlight || !!entry.checkpoint;
   function retryThrow() {
     if (!canRetry) return;
-    if (!inTaby && phase !== 'mulligan') {
+    if (!inTaby) {
       clearTimeout(timer.current);
       setLanded(null);
       setPhase('ready');
@@ -1026,7 +1013,7 @@ function Round({ onMenu, saved, taby, bests, setBests, lineup, online, special =
       } else setPhase('ready');
       return;
     }
-    checkpoint.current = !local && (inTaby || soloGolfer?.mulligan) ? playerCheckpoint(entry, settings) : null;
+    checkpoint.current = !local && inTaby ? playerCheckpoint(entry, settings) : null;
     const path = simulate(hole, final, lie);
     setSettings(final);
     engine.current.configure(final, path, false, lie, false, !!partner);

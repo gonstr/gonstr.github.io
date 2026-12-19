@@ -1,6 +1,6 @@
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { LocalScores } from './LocalPlay';
+import { LocalScores, Picker } from './LocalPlay';
 
 test('completed holes use distinct score badges while an ongoing hole stays ungraded', () => {
   global.IS_REACT_ACT_ENVIRONMENT = true;
@@ -18,6 +18,23 @@ test('completed holes use distinct score badges while an ongoing hole stays ungr
       'Quadruple bogey or worse', undefined,
     ]);
     expect(rows.at(-1).cells[3].firstElementChild).toHaveAttribute('title', 'Birdie');
+  } finally {
+    act(() => root.unmount());
+    delete global.IS_REACT_ACT_ENVIRONMENT;
+  }
+});
+
+test('David’s free rethrow is listed only in local and online multiplayer', () => {
+  global.IS_REACT_ACT_ENVIRONMENT = true;
+  const host = document.createElement('div');
+  const root = createRoot(host);
+  try {
+    for (const props of [{ solo: true }, {}, { lobby: { picks: [], seat: 0 } }]) {
+      act(() => root.render(<Picker {...props} />));
+      const perks = host.querySelector('.player-perks');
+      expect(perks.textContent.includes('Free rethrow per round')).toBe(!props.solo);
+      expect(perks.children).toHaveLength(props.solo ? 2 : 3);
+    }
   } finally {
     act(() => root.unmount());
     delete global.IS_REACT_ACT_ENVIRONMENT;

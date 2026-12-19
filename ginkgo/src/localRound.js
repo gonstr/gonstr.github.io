@@ -13,7 +13,7 @@ export const golfers = [
     putting: 1,
     color: '#ffc563',
     title: 'The wildcard',
-    perks: ['Free rethrow per round', 'Longer perfect throws', 'Bigger skips on hard ground'],
+    perks: ['Longer perfect throws', 'Bigger skips on hard ground'],
   },
   {
     name: 'Maxi',
