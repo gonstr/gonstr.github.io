@@ -80,6 +80,38 @@
   bottom: max(4%, env(safe-area-inset-bottom));
   text-shadow: 0 1px 5px #0008;
 }
+.throw-reference {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  left: 50%;
+  transform: translateX(-50%);
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  width: min(100%, 230px);
+  margin: 0;
+  padding: 8px 0;
+  border: 1px solid #ffffff30;
+  border-radius: 16px;
+  background: #102922e6;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.throw-reference div + div {
+  border-left: 1px solid #ffffff30;
+}
+.throw-reference dt {
+  font-size: clamp(11px, 3vw, 12px);
+  color: var(--sage);
+}
+.throw-reference dd {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+}
+.throw-reference div:last-child dd {
+  color: #ffda87;
+}
 .flight-game header button,
 .flight-game footer button {
   pointer-events: auto;
@@ -103,15 +135,11 @@
   padding: 11px 17px;
 }
 .tools,
-.hands,
-.guides,
-.guides div,
 .panel-head {
   display: flex;
   align-items: center;
 }
-.tools,
-.hands {
+.tools {
   padding: 4px;
   pointer-events: auto;
 }
@@ -121,8 +149,7 @@
 .tools button {
   padding: 9px;
 }
-.flight-game kbd,
-.guides div button {
+.flight-game kbd {
   font: 600 11px system-ui;
   border: 1px solid #ffffff73;
   border-radius: 5px;
@@ -130,29 +157,42 @@
   text-align: center;
   padding: 2px 4px;
 }
-.guides,
-.guides div {
-  gap: 10px;
-  pointer-events: auto;
+.flight-game footer {
+  max-width: 1160px;
+  margin-inline: auto;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
-.guides button {
-  font-size: 13px;
+.hands, .shot-actions, .guides, .tilt {
+  display: flex;
+  align-items: center;
+}
+.flight-game footer button {
+  min-height: 44px;
+  padding: 5px clamp(6px, 1vw, 15px);
+  gap: 7px;
+  font-size: 14px;
   text-shadow: inherit;
 }
-.guides .hold {
+footer .compact, .hold small {
+  display: none;
+}
+.shot-actions button[aria-pressed="true"] {
+  color: #ffda87;
+}
+.shot-actions button[aria-pressed="false"] svg,
+.shot-actions button:disabled {
+  opacity: .58;
+}
+.shot-actions svg { width: 17px; height: 17px; }
+.flight-game footer .hold {
   font-weight: 650;
   border: 1px solid #ffffff70;
-  padding: 10px 18px;
   border-radius: 24px;
+  min-width: 112px;
+  margin-left: 8px;
 }
-.hands button {
-  padding: 8px 14px;
-  text-shadow: inherit;
-}
-.hands button + button {
-  border-left: 1px solid #ffffff55;
-  border-radius: 0;
-}
+.tilt-name { min-width: 90px; text-align: center; }
 .hands .bag-key {
   text-align: left;
   font-weight: 650;
@@ -164,11 +204,48 @@
   border-radius: 50%;
   box-shadow: inset 0 -3px #0003;
 }
-.bag-key small {
-  font-size: 10px;
+.bag-key small { font-size: 10px; }
+.bag-key span { min-width: 70px; }
+
+@media (max-width: 1060px) {
+  .flight-game footer button { padding-inline: 6px; font-size: 13px; gap: 5px; }
+  .bag-key svg, .pitch-label { display: none; }
+  .tilt-name { min-width: 78px; }
 }
-.bag-key span {
-  min-width: 70px;
+@media (max-width: 900px) {
+  .flight-game footer {
+    left: 1%;
+    right: 1%;
+    bottom: max(12px, env(safe-area-inset-bottom));
+  }
+  .action-name { display: none; }
+  .flight-game footer .hold { min-width: 100px; margin-left: 2px; }
+}
+@media (max-width: 740px), (pointer: coarse) {
+  footer kbd { display: none; }
+  .tilt button .compact { display: block; font-size: 20px; }
+  .flight-game footer button { min-width: 42px; }
+  .flight-game footer .hold {
+    min-width: 64px;
+    flex-direction: column;
+    gap: 0;
+  }
+  .hold small { display: block; font-size: 10px; }
+}
+@media (max-width: 610px) {
+  .style-name, .tilt-name, .bag-key small { display: none; }
+  footer .compact { display: block; }
+  .tilt .compact { text-align: center; min-width: 26px; }
+  .flight-game footer button { padding-inline: 2px; font-size: 12px; }
+  .flight-game footer .bag-key { flex-direction: column; gap: 4px; }
+  .bag-key span { min-width: 0; }
+  .bag-key i { width: 22px; height: 9px; }
+  .flight-game footer .hold { min-width: 54px; }
+}
+@media (max-width: 405px) {
+  .flight-game footer button { min-width: 10.2vw; font-size: 11px; padding-inline: 1px; }
+  .flight-game footer .hold { min-width: 48px; }
+  .tilt .compact { font-size: 11px; min-width: 20px; }
 }
 .course-map {
   position: absolute;
@@ -190,7 +267,6 @@
 .basket-pin,
 .notice,
 .summary,
-.reticle,
 .meter {
   position: absolute;
   left: 50%;
@@ -201,14 +277,6 @@
   transform: translate(-50%, -100%);
   font-size: 11px;
   padding: 4px 9px;
-  pointer-events: none;
-}
-.reticle {
-  left: calc(50% - 12px);
-  top: 39%;
-  width: 24px;
-  border-top: 2px solid white;
-  box-shadow: 0 1px 2px #0005;
   pointer-events: none;
 }
 .meter {
@@ -450,11 +518,6 @@
   margin-left: auto;
 }
 @media (max-width: 800px) {
-  .flight-game footer {
-    flex-direction: column;
-    gap: 7px;
-    bottom: max(12px, env(safe-area-inset-bottom));
-  }
   .flight-game .hole-label {
     font-size: 13px;
     gap: 7px;
@@ -472,26 +535,6 @@
   }
   .tools {
     padding: 3px;
-  }
-  .guides,
-  .guides div {
-    gap: 5px;
-    font-size: 12px;
-  }
-  .guides button,
-  .guides .hold {
-    font-size: 12px;
-    padding: 7px;
-  }
-  .guides div button {
-    min-width: 30px;
-    padding: 6px;
-  }
-  .hands button {
-    padding: 5px 10px;
-  }
-  .hands kbd {
-    display: none;
   }
   .inventory {
     padding: 15px;
@@ -524,20 +567,6 @@
   }
   .course-map {
     width: 85px;
-  }
-}
-@media (max-width: 390px) {
-  .guides > button[title^='Recenter'] {
-    display: none;
-  }
-}
-@media (max-height: 500px) {
-  .flight-game footer {
-    flex-direction: row;
-  }
-  .hands kbd,
-  .guides > button[title^='Recenter'] {
-    display: none;
   }
 }
 .flight-game .challenge-list {
@@ -906,4 +935,40 @@
 .final-scores strong {
   color: var(--sage);
   font: normal 38px Georgia, serif;
+}
+
+.round-menu {
+  padding: 0;
+  width: min(360px, 90vw);
+  border: 1px solid #ffffff30;
+  border-radius: 24px;
+  color: inherit;
+  background: #112c26;
+  text-align: center;
+}
+.round-menu::backdrop {
+  background: #06191280;
+  backdrop-filter: blur(5px);
+}
+.round-menu section {
+  padding: 28px 24px 18px;
+}
+.round-menu small, .round-menu p {
+  color: var(--sage);
+}
+.round-menu button {
+  width: 100%;
+  padding: 13px;
+}
+.round-menu .resume {
+  margin: 8px 0;
+  background: var(--sage);
+  color: #122c25;
+  font-weight: 700;
+}
+.round-menu .resume:enabled:is(:hover, :focus-visible) {
+  background: #fff9e9;
+}
+.round-menu .resume kbd {
+  border-color: #122c2555;
 }

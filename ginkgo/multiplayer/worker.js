@@ -76,7 +76,7 @@ export class GolfRoom extends DurableObject {
   }
   view() {
     const { course, seats, game, revision, number } = this.room;
-    return { course, picks: seats.map((s) => s.pick), game, revision, number };
+    return { course, preview: this.room.preview !== false, picks: seats.map((s) => s.pick), game, revision, number };
   }
   presence(except) {
     if (!this.room) return;
@@ -91,7 +91,7 @@ export class GolfRoom extends DurableObject {
     const { token, course } = msg;
     if (!this.room) {
       if (!msg.create || !Object.hasOwn(courses, course)) return fail(ws, 'Room not found. Check the code.');
-      this.room = { course, seats: [], game: null, revision: 0, number: 0 };
+      this.room = { course, preview: false, seats: [], game: null, revision: 0, number: 0 };
     }
     const { seats, game } = this.room;
     let seat = seats.findIndex((s) => s.token === token);
@@ -129,6 +129,8 @@ export class GolfRoom extends DurableObject {
         if (!Number.isInteger(m.pick) || !golfers[m.pick] || r.seats.some((s) => s.pick === m.pick))
           return fail(ws, 'Choose an available golfer.');
         r.seats[seat].pick = m.pick;
+      } else if (m.type === 'guide' && seat === 0 && typeof m.preview === 'boolean') {
+        r.preview = m.preview;
       } else if (m.type === 'start' && seat === 0) {
         if (lineup.length < 2 || lineup.some((p) => !p) || r.seats.some((p) => !this.online(p.token)))
           return fail(ws, 'Wait for everyone to join and choose a golfer.');

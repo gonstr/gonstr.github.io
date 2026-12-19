@@ -105,3 +105,39 @@
   .flight-game .local-status { padding: 8px 10px; gap: 2px; }
   .local-status > span { font-size: 11px; }
 }
+
+.aim-choice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+.aim-choice select {
+  font: inherit;
+  background: #163b33;
+  color: var(--sage);
+  border: 1px solid #ffffff66;
+  border-radius: 10px;
+  padding: 8px 12px;
+  cursor: pointer;
+}
+.hole-score {
+  display: inline-block;
+  min-width: 2em;
+  padding: 1px 5px;
+  border-radius: 6px;
+  text-align: center;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: #102624;
+  background: #d4a7ff;
+}
+.hole-score[data-score="Hole in one"] { background: #ffda54; box-shadow: 0 0 0 2px #fff4bc; }
+.hole-score[data-score="Albatross"] { background: #65efff; }
+.hole-score[data-score="Eagle"] { background: #87bdff; }
+.hole-score[data-score="Birdie"] { background: #84e6a4; }
+.hole-score[data-score="Par"] { background: #dce4de; }
+.hole-score[data-score="Bogey"] { background: #ffc07a; }
+.hole-score[data-score="Double bogey"] { background: #ff8980; }
+.hole-score[data-score="Triple bogey"] { background: #ff94ca; }

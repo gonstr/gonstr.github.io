@@ -1,4 +1,4 @@
-import { advanceLocal, golfers, localStance, localTotals, playerCharge, playerTarget, recordLocal, startLocal, takeMulligan } from './localRound';
+import { advanceLocal, golferStance, golfers, localStance, localTotals, playerCharge, playerTarget, recordLocal, startLocal, takeMulligan } from './localRound';
 import { defaults, holes, launch, releaseThrow, simulate, tee } from './course';
 
 const [david, maxi, tom, anna] = golfers;
@@ -114,4 +114,15 @@ test('Anna gets 12% only on perfect throws, even after recentering', () => {
   expect(settings.disc).toBe(4);
   expect(speed(1900) - base).toBeCloseTo((speed(2100) - base) * 1.12);
   expect(localStance({ ...game, turn: 1 }, lineup, hole).perfectBonus).toBeUndefined();
+});
+
+test.each(golfers)('$name has the same stance and perks in solo and multiplayer', (golfer) => {
+  const game = startLocal([golfer, anna]);
+  for (const lie of [tee, { x: hole.x, z: hole.z - 20 }, { x: hole.x, z: hole.z - 5 }]) {
+    game.players[0].lie = lie;
+    const current = { disc: 4, style: 'RHFH' };
+    const solo = golferStance(golfer, hole, lie, current);
+    expect(localStance(game, [golfer, anna], hole, current)).toEqual({ ...solo, player: 0 });
+    expect(solo.style === 'PUTT').toBe(hole.z - lie.z <= golfer.puttRange);
+  }
 });

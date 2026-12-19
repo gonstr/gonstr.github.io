@@ -58,9 +58,9 @@ export function playerCharge(ms, golfer) {
   return Math.max(1500, elapsed - golfer.extraWindow);
 }
 
-export function playerTarget(profile, d, ms) {
+export function playerTarget(profile, d, ms, rhythm) {
   const skill = 1 + (profile.putting - 1) * clamp((d - 3) / 9, 0, 1);
-  return puttTarget(d, ms / skill);
+  return puttTarget(d, ms / skill, rhythm);
 }
 
 export function next(order, players, hole) {
@@ -81,12 +81,17 @@ export function startLocal(lineup) {
   };
 }
 
+export function golferStance(golfer, hole, lie, current) {
+  const plan = stance(hole, lie, current, golfer?.puttRange);
+  if (!golfer) return plan;
+  return { ...plan, speedFactor: golfer.speed, drift: golfer.drift, perfectBonus: golfer.perfectBonus };
+}
+
 export function localStance(game, lineup, hole, current) {
   const { turn, players } = game;
   const { lie, disc, style } = players[turn];
-  const { puttRange, speed, drift, perfectBonus } = lineup[turn];
-  const plan = stance(hole, lie, current || { disc, style: style || 'RHBH' }, puttRange);
-  return { ...plan, player: turn, speedFactor: speed, drift, perfectBonus };
+  const plan = golferStance(lineup[turn], hole, lie, current || { disc, style: style || 'RHBH' });
+  return { ...plan, player: turn };
 }
 
 export function recordLocal(game, lineup, hole, result) {

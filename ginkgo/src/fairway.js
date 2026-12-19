@@ -5,7 +5,7 @@ import { schoolyard } from './schoolyard';
 import { practice as storyPractice } from './practice';
 import * as T from 'three';
 import { createPhysics } from './physics';
-import { bag, ground, stanceHeight } from './course';
+import { bag, ground, launch, stanceHeight } from './course';
 import { spinDirection } from './flightPath';
 
 import { homeward as storyEnding } from './homeward';
@@ -16,8 +16,28 @@ const vec = (x, y, z) => new T.Vector3(x, y, z);
 const position = (p) => vec(p.x, p.y, -p.z);
 const ease = (t) => t * t * (3 - 2 * t);
 
-export function createFairway(host, pin, hole, finish, onSettled, players) {
-  if (!onSettled || players) return renderFairway(host, pin, hole, finish, { players });
+function aimMarkerTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 64;
+  const ctx = canvas.getContext('2d');
+  ctx.translate(128, 32);
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  for (const side of [-1, 1]) {
+    ctx.moveTo(side * 54, 0);
+    ctx.lineTo(side * 98, 0);
+  }
+  ctx.lineWidth = 11;
+  ctx.strokeStyle = '#fffce1';
+  ctx.stroke();
+  const texture = new T.CanvasTexture(canvas);
+  texture.colorSpace = T.SRGBColorSpace;
+  return texture;
+}
+
+export function createFairway(host, pin, hole, finish, onSettled, players, model) {
+  if (!onSettled || players) return renderFairway(host, pin, hole, finish, { players, model });
   return renderFairway(host, pin, hole, finish, {
     onSettled,
     together: storyPair,
@@ -203,7 +223,7 @@ export function renderFairway(host, pin, hole, finish, options) {
   const flag = add(basket, box, 0xff4819, 0.32, 2.4, 0, 0.64, 0.36, 0.02);
 
   const team = players?.(scene, group, hole);
-  const player = team ? null : createGolfer(scene, group);
+  const player = team ? null : createGolfer(scene, group, options.model);
   let pose = player,
     pair,
     story,
@@ -231,10 +251,24 @@ export function renderFairway(host, pin, hole, finish, options) {
   dots.frustumCulled = false;
   scene.add(dots);
 
+  // The ticks rotate around the aim point to show the disc's tilt.
+  const sight = new T.Sprite(new T.SpriteMaterial({ map: aimMarkerTexture(), fog: false }));
+  sight.visible = false;
+  scene.add(sight);
+  const sightPath = [new T.Vector3(), new T.Vector3()];
+  function alignSight(plan, lie) {
+    const { start, velocity } = launch(hole, plan, lie);
+    const direction = new T.Vector3().copy(velocity).normalize();
+    sightPath[0].copy(start).addScaledVector(direction, 1);
+    sightPath[1].copy(start).addScaledVector(direction, 8);
+    sight.position.copy(position(sightPath[1]));
+    sight.material.rotation = -plan.lean * pi / 180;
+  }
+
   function animatePreview(points, seconds) {
     // Fractional sample spacing keeps the line continuous as power changes.
     const last = points.length - 1;
-    const spacing = Math.max(2.5, last / dotLimit);
+    const spacing = sight.visible ? 1 / 6 : Math.max(2.5, last / dotLimit);
     const phase = (seconds * 2) % 1;
     let count = 0;
     for (let i = 0; i < dotLimit; i++) {
@@ -304,11 +338,17 @@ export function renderFairway(host, pin, hole, finish, options) {
     renderer.domElement.style.opacity = '1';
     settled = skip = false;
     tail.visible = false;
-    dots.visible = preview;
+    sight.visible = preview === 'short' && s.style !== 'PUTT';
+    dots.visible = s.style !== 'PUTT' && (preview === true || sight.visible);
+    if (sight.visible) alignSight(s, lie);
     rim.material.color.set(bag[s.disc].color);
   }
+  const viewport = new T.Vector2();
   function resize() {
     const { clientWidth: w, clientHeight: h } = host;
+    viewport.set(w, h);
+    const size = T.MathUtils.clamp(720 / h, 0.7, 1.6);
+    sight.scale.set(size, size / 4, 1);
     camera.aspect = w / h;
     camera.fov = camera.aspect < 0.85 ? 64 : 48;
     camera.setViewOffset(w, h, 0, h * (h < 570 ? 0.11 : 0.013), w, h);
@@ -361,7 +401,7 @@ export function renderFairway(host, pin, hole, finish, options) {
     const at = moving ? pts.length - 1 : 0;
     const p = pts[at];
     const pos = position(p);
-    if (dots.visible) animatePreview(pts, idle);
+    if (dots.visible) animatePreview(sight.visible ? sightPath : pts, idle);
     if (!moving) disc.position.copy(hand);
     else {
       if (!released) {
@@ -388,7 +428,8 @@ export function renderFairway(host, pin, hole, finish, options) {
       const q = p.rotation;
       disc.quaternion.set(-q.x, -q.y, q.z, q.w);
     } else disc.rotateY(-flight * spin * 22);
-    if (moving && shot.chainOutAt !== undefined) {
+    // Replays know the impact time in advance. Negative elapsed time amplifies the swing.
+    if (moving && shot.chainOutAt !== undefined && flight >= shot.chainOutAt) {
       const after = flight - shot.chainOutAt;
       chains.rotation.x = Math.sin(after * 30) * 0.2 * Math.exp(-after * 4);
     }
@@ -486,6 +527,13 @@ export function renderFairway(host, pin, hole, finish, options) {
     sky.position.copy(camera.position);
     const mark = vec(hole.x, basketY + 2.8, -hole.z).project(camera);
     pin.style.left = Math.max(10, Math.min(90, 50 + mark.x * 50)) + '%';
+    // Keep the distance badge above the short guide when aiming at the basket.
+    if (sight.visible) {
+      const tip = dotPosition.copy(sight.position).project(camera);
+      if (Math.abs(mark.x - tip.x) * viewport.x < 120 && Math.abs(mark.y - tip.y) * viewport.y < 100) {
+        mark.y = Math.max(mark.y, tip.y + 44 / viewport.y);
+      }
+    }
     pin.style.top = 50 - mark.y * 50 + '%';
     pin.hidden = moving || mark.z > 1 || Math.abs(mark.x) > 0.94;
     renderer.render(scene, camera);
@@ -507,7 +555,7 @@ export function renderFairway(host, pin, hole, finish, options) {
       story = next;
       (team || pair).begin(next);
       settled = skip = false;
-      dots.visible = disc.visible = tail.visible = false;
+      sight.visible = dots.visible = disc.visible = tail.visible = false;
     },
     skipEnding() {
       skip = true;
@@ -529,7 +577,7 @@ export function renderFairway(host, pin, hole, finish, options) {
       sound = play;
       start = performance.now();
       released = false;
-      dots.visible = false;
+      sight.visible = dots.visible = false;
     },
     dispose() {
       cancelAnimationFrame(frame);

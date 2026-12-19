@@ -4,6 +4,7 @@ import React, { useLayoutEffect, useEffect, useMemo, useRef, useState } from 're
 import {
   timedPutt,
   puttTarget,
+  puttRhythm,
   chargePower,
   missSeverity,
   releaseThrow,
@@ -27,10 +28,11 @@ import { loadSoloTee, saveFreeTee, saveTee, teeIndex } from './lastTee';
 import { loadBest, recordBest } from './freePlay';
 import { loadPhysics } from './physics';
 import { woodsAudio } from './woodsAudio';
+import { previewPlan, previewPower, smoothAim } from './aim';
 import { createFairway } from './fairway';
 import { localPlayers } from './localGolfers';
-import { startLocal, localStance, recordLocal, advanceLocal, takeMulligan, playerCharge, playerTarget } from './localRound';
-import { Picker, LocalStatus, LocalScores } from './LocalPlay';
+import { startLocal, golferStance, localStance, recordLocal, advanceLocal, takeMulligan, playerCharge, playerTarget } from './localRound';
+import { Picker, LocalStatus, LocalScores, Score } from './LocalPlay';
 import terrainUrl from './taby.bin';
 import { buildTaby } from './taby';
 import './DiscGolfGame.css';
@@ -44,6 +46,7 @@ const icons = {
   sound: 'M3 9h4l5-4v14l-5-4H3z M16 8q4 4 0 8 M19 5q7 7 0 14',
   mute: 'M3 9h4l5-4v14l-5-4H3z M16 10l5 5m0-5-5 5',
   close: 'M6 6l12 12M6 18L18 6',
+  retry: 'M3 4v6h6 M3 10a9 9 0 1 1 1.5 7',
   eye: 'M2 12Q12 -2 22 12Q12 26 2 12 M15 12a3 3 0 1 1-6 0a3 3 0 1 1 6 0',
   arrow: 'M4 12h16m-7-7 7 7-7 7',
   map: 'M2 5l7-3 6 3 7-3v17l-7 3-6-3-7 3zM9 2v17m6-14v17',
@@ -181,13 +184,15 @@ const puttLoop = Array.from({ length: 121 }, (_, i) => {
 }).join(' ');
 function PuttMeter({ meters, reading, released, golfer }) {
   const dot = useRef();
+  const radius = 100 * puttTarget(meters, 0).radius;
   useLayoutEffect(() => {
     if (released) return;
+    const rhythm = puttRhythm(meters);
     const start = performance.now();
     let frame;
     function tick(now) {
       const elapsed = Math.max(0, now - start);
-      const p = golfer ? playerTarget(golfer, meters, elapsed) : puttTarget(meters, elapsed);
+      const p = golfer ? playerTarget(golfer, meters, elapsed, rhythm) : puttTarget(meters, elapsed, rhythm);
       // Sample what was actually drawn so slow frames don't shift the release.
       reading.current = p;
       dot.current.setAttribute('transform', 'translate(' + p.x * 100 + ' ' + -p.y * 100 + ')');
@@ -202,9 +207,9 @@ function PuttMeter({ meters, reading, released, golfer }) {
   return (
     <svg className={released ? 'putt-meter released' : 'putt-meter'} viewBox="-120 -52 240 104" aria-hidden="true">
       <polyline points={puttLoop} fill="none" stroke="#fffc" strokeWidth="2" strokeDasharray="2 5" />
-      <circle r={100 * puttTarget(meters, 0).radius} fill="#b8ec8c55" stroke="#e0ffb9" strokeWidth="2.5" />
+      <circle r={radius} fill="#b8ec8c55" stroke="#e0ffb9" strokeWidth="2.5" />
       <circle r="2.5" fill="white" />
-      <circle ref={dot} r="6" fill="#ffe389" stroke="#503807" strokeWidth="1.5" />
+      <circle ref={dot} r={Math.min(6, radius * 0.62)} fill="#ffe389" stroke="#503807" strokeWidth="1.5" />
     </svg>
   );
 }
@@ -260,8 +265,8 @@ function Scorecard({ card, current }) {
               <span>{hole.n}</span>
             </th>
             <td>{hole.par}</td>
-            <td>{score?.you ?? '–'}</td>
-            <td>{score?.[key] ?? '–'}</td>
+            <td><Score throws={score?.you} par={hole.par} /></td>
+            <td><Score throws={score?.[key]} par={hole.par} /></td>
           </tr>
         ))}
       </tbody>
@@ -294,6 +299,8 @@ export default function DiscGolfGame({ onClose, special = false }) {
   const [saved, setSaved] = useState(null);
   const [lineup, setLineup] = useState(null);
   const pickingCourse = screen === 'localCourses';
+  const soloPicker = screen === 'soloPlayer';
+  const previousMenu = soloPicker ? 'courses' : screen === 'players' ? 'localCourses' : 'main';
   const [taby, setTaby] = useState(null);
   const [terrainError, setTerrainError] = useState(false);
   const restoring = screen === 'round' && saved.mode === 'taby' && !taby;
@@ -304,11 +311,11 @@ export default function DiscGolfGame({ onClose, special = false }) {
     function escape(event) {
       if (event.key !== 'Escape' || event.repeat) return;
       if (screen === 'main') onClose();
-      else setScreen(screen === 'players' ? 'localCourses' : 'main');
+      else setScreen(previousMenu);
     }
     window.addEventListener('keydown', escape);
     return () => window.removeEventListener('keydown', escape);
-  }, [menu, screen, onClose]);
+  }, [menu, screen, previousMenu, onClose]);
   function play(course) {
     setLineup(null);
     if (pickingCourse) {
@@ -318,7 +325,7 @@ export default function DiscGolfGame({ onClose, special = false }) {
     }
     setSaved(loadSoloTee(course, special));
     setTerrainError(false);
-    setScreen('round');
+    setScreen(special ? 'round' : 'soloPlayer');
   }
   const [bests, setBests] = useState(() =>
     Object.fromEntries(starter.map((h) => [h.name, loadBest(h.name)])),
@@ -347,13 +354,18 @@ export default function DiscGolfGame({ onClose, special = false }) {
   if (screen === 'online') {
     return <OnlinePlay Round={Round} onMenu={back} {...{ bests, setBests }} />;
   }
-  if (screen === 'players') {
+  if (soloPicker || screen === 'players') {
     return (
       <Picker
+        solo={soloPicker}
         course={saved.mode === 'taby' ? 'Täby Disc Golf' : 'Homeward'}
-        onBack={() => setScreen('localCourses')}
-        onPlay={(players) => {
-          setLineup(players);
+        onBack={() => setScreen(previousMenu)}
+        onPlay={(players, preview) => {
+          if (soloPicker) setSaved({ ...saved, golfer: players[0] });
+          else {
+            setSaved({ ...saved, preview });
+            setLineup(players);
+          }
           setTerrainError(false);
           setScreen('round');
         }}
@@ -434,8 +446,39 @@ export default function DiscGolfGame({ onClose, special = false }) {
   return <Round onMenu={back} {...{ saved, taby, bests, setBests, lineup, special }} />;
 }
 
+function RoundMenu({ online, hole, onResume, onLeave }) {
+  const dialog = useRef(null);
+  useLayoutEffect(() => {
+    const menu = dialog.current;
+    menu.showModal();
+    return () => menu.close();
+  }, []);
+  return (
+    <dialog
+      ref={dialog}
+      className="round-menu"
+      aria-label="Round menu"
+      onCancel={onResume}
+      onClick={(event) => { if (event.target === dialog.current) onResume(); }}
+    >
+      <section>
+        <small>{hole}</small>
+        <h2>Round menu</h2>
+        {online && <p>The online round continues while this menu is open.</p>}
+        <button className="resume" onClick={onResume}>Resume <kbd>Esc</kbd></button>
+        <button onClick={onLeave}>Leave round</button>
+      </section>
+    </dialog>
+  );
+}
+
 function Round({ onMenu, saved, taby, bests, setBests, lineup, online, special = false }) {
   const [panel, setPanel] = useState('');
+  const [menuOpen, setMenuOpen] = useState(false);
+  function openMenu() {
+    cancel();
+    setMenuOpen(true);
+  }
   const host = useRef(),
     pin = useRef(),
     engine = useRef(),
@@ -462,7 +505,9 @@ function Round({ onMenu, saved, taby, bests, setBests, lineup, online, special =
   const finishOnline = online?.finish;
   const flight = online?.flight;
   const remote = watching && online.aim;
-  const golfer = local && lineup[local.turn];
+  const soloGolfer = saved.golfer;
+  const golfer = local ? lineup[local.turn] : soloGolfer;
+  const mulliganUsed = useRef(false);
   const [completed, setCompleted] = useState(loadCompleted);
   const [unsaved, setUnsaved] = useState(false);
   const [number, setNumber] = useState(() => online?.room.number ?? teeIndex(saved, holes, completed));
@@ -479,14 +524,16 @@ function Round({ onMenu, saved, taby, bests, setBests, lineup, online, special =
   });
   const [settings, setSettings] = useState(() => {
     if (local) return localStance(local, lineup, holes[number]);
-    const initial = stance(holes[number], tee);
+    const initial = golferStance(soloGolfer, holes[number], tee);
     if (!freePlay) initial.disc = teeDisc(number);
     return initial;
   });
   // Remember each hole's bag selection separately from the automatic putter.
   const selections = useRef({ [number]: settings.disc });
   const [phase, setPhase] = useState('ready');
-  const [preview, setPreview] = useState(true);
+  const pending = phase === 'mulligan' ? landed : local?.pending;
+  const [soloPreview, setPreview] = useState(special);
+  const preview = online ? online.room.preview !== false : lineup ? saved.preview : soloPreview;
   const [music, setMusic] = useState(true);
   const [sound, setSound] = useState(true);
   const [error, setError] = useState(false);
@@ -603,12 +650,22 @@ function Round({ onMenu, saved, taby, bests, setBests, lineup, online, special =
     if (local && !local.complete && !local.pending) setSettings(localStance(local, lineup, hole));
   }, [local, lineup, hole]);
   function resetAim() {
-    setSettings(local ? localStance(local, lineup, hole, settings) : stance(hole, lie, settings));
+    setSettings(local ? localStance(local, lineup, hole, settings) : golferStance(soloGolfer, hole, lie, settings));
   }
   function recordPending(game) {
     return game.pending ? recordLocal(game, lineup, hole, game.pending) : game;
   }
   function decideRetry(retry) {
+    if (phase === 'mulligan') {
+      if (retry) {
+        mulliganUsed.current = true;
+        retryThrow();
+        return;
+      }
+      setPhase('ready');
+      setLanded(null);
+      return;
+    }
     if (online) online.send(retry ? 'retry' : 'keep');
     else setLocal(retry ? takeMulligan : recordPending);
   }
@@ -617,7 +674,12 @@ function Round({ onMenu, saved, taby, bests, setBests, lineup, online, special =
     setNumber(number + 1);
     setLanded(null);
   }
-  const shot = useMemo(() => simulate(hole, settings, lie), [hole, lie, settings]);
+  const remoteCharge = phase === 'ready' && !flight && !!remote?.charging;
+  const idlePreview = phase === 'ready' && !remoteCharge && !flight;
+  const shot = useMemo(
+    () => simulate(hole, previewPlan(settings, idlePreview), lie),
+    [hole, lie, settings, idlePreview],
+  );
   const { lean, power, style, disc, aim, pitch } = settings;
   const angle = style === 'RHBH' ? lean : -lean;
   const update = (patch) => setSettings((s) => ({ ...s, ...patch }));
@@ -670,8 +732,9 @@ function Round({ onMenu, saved, taby, bests, setBests, lineup, online, special =
                   return !bot && before ? { ...next, checkpoint: before } : next;
                 }),
               );
-              if (!bot) setSettings((s) => stance(hole, result.end, s));
-              setPhase('ready');
+              if (!bot) setSettings((s) => golferStance(soloGolfer, hole, result.end, s));
+              const offerRetry = soloGolfer?.mulligan && !mulliganUsed.current && result.result !== 'Chains!';
+              setPhase(offerRetry ? 'mulligan' : 'ready');
             },
             result.result === 'Chains!' ? 750 : 1100,
           );
@@ -694,6 +757,7 @@ function Round({ onMenu, saved, taby, bests, setBests, lineup, online, special =
           } else setEnding(false);
         }),
         lineup && ((scene, group, h) => localPlayers(scene, group, h, lineup)),
+        soloGolfer?.model,
       );
     } catch (e) {
       console.error(e);
@@ -704,24 +768,48 @@ function Round({ onMenu, saved, taby, bests, setBests, lineup, online, special =
       engine.current = null;
       clearTimeout(timer.current);
     };
-  }, [hole, number, loaded, freePlay, lineup, finishOnline, special]);
+  }, [hole, number, loaded, freePlay, lineup, finishOnline, special, soloGolfer]);
 
   // Send a short preview while aiming. The release itself is sampled locally.
   const sendOnline = online?.send;
-  const aimTime = useRef(0);
+  const latestPlan = useRef(settings);
+  useLayoutEffect(() => { latestPlan.current = settings; }, [settings]);
   useEffect(() => {
     if (!sendOnline || watching || done || flight || local.pending || !loaded ||
         (phase !== 'ready' && phase !== 'charge')) return;
-    const timer = setTimeout(() => {
-      aimTime.current = performance.now();
-      sendOnline('aim', { plan: settings, charging: phase === 'charge' });
-    }, Math.max(0, aimTime.current + 100 - performance.now()));
-    return () => clearTimeout(timer);
-  }, [sendOnline, watching, done, flight, local, loaded, phase, settings]);
+    // Sample the latest input on a fixed cadence, even during continuous dragging.
+    let sent;
+    function transmit() {
+      if (sent === latestPlan.current) return;
+      sent = latestPlan.current;
+      sendOnline('aim', { plan: sent, charging: phase === 'charge' });
+    }
+    transmit();
+    const timer = setInterval(transmit, 50);
+    return () => clearInterval(timer);
+  }, [sendOnline, watching, done, flight, local, loaded, phase]);
 
-  useEffect(() => {
-    if (remote && !flight && phase === 'ready') setSettings(remote.aim);
-  }, [remote, flight, phase]);
+  const wasCharging = useRef(false);
+  useLayoutEffect(() => {
+    const started = remoteCharge && !wasCharging.current;
+    wasCharging.current = remoteCharge;
+    if (!remote || flight || phase !== 'ready') return;
+    // The first charge sample starts near zero, not at the previous stance power.
+    if (started) {
+      setSettings(remote.aim);
+      return;
+    }
+    const from = latestPlan.current;
+    const start = performance.now();
+    let frame;
+    function draw(now) {
+      const t = clamp((now - start) / 60, 0, 1);
+      setSettings(smoothAim(from, remote.aim, t));
+      if (t < 1) frame = requestAnimationFrame(draw);
+    }
+    frame = requestAnimationFrame(draw);
+    return () => cancelAnimationFrame(frame);
+  }, [remote, remoteCharge, flight, phase]);
   const playingFlight = useRef(null);
   useEffect(() => {
     if (!loaded || !engine.current || !flight || playingFlight.current === flight) return;
@@ -771,13 +859,15 @@ function Round({ onMenu, saved, taby, bests, setBests, lineup, online, special =
       frame = requestAnimationFrame(prepare);
       return () => cancelAnimationFrame(frame);
     } else if (!computer && (phase === 'ready' || phase === 'charge')) {
-      engine.current.configure(settings, shot, preview && !done, lie, false, !!partner);
-      engine.current.charging(phase === 'charge' || remote?.charging ? power / 100 : 0);
+      const guide = done || putt ? false : preview ? true : 'short';
+      engine.current.configure(settings, shot, guide, lie, false, !!partner);
+      engine.current.charging(phase === 'charge' || remoteCharge ? power / 100 : 0);
     }
   }, [
     phase,
     settings,
     preview,
+    putt,
     shot,
     lie,
     power,
@@ -788,7 +878,7 @@ function Round({ onMenu, saved, taby, bests, setBests, lineup, online, special =
     entry.retry,
     local?.pending,
     flight,
-    remote,
+    remoteCharge,
     finishOnline,
     rethrowHole,
     computer,
@@ -807,13 +897,14 @@ function Round({ onMenu, saved, taby, bests, setBests, lineup, online, special =
       cancelAnimationFrame(charge.current.frame);
       charge.current = null;
       setPhase('ready');
-      update({ power: stance(hole, lie).power, late: false });
+      update({ power: stance(hole, lie, settings, golfer?.puttRange).power, late: false });
     }
   }
   const lastHole = inTaby ? hole.n === '18' : number === holes.length - 1;
   const nextHole = lastHole ? 0 : hole.n === '8A' ? 8 : number + 1;
   function select(i, reset = false, advance = false) {
     if (!freePlay && i > completed) return;
+    if (advance && lastHole) mulliganUsed.current = false;
     cancel();
     // The picker can jump ahead in a paired round, or return to a paused lie.
     const target = story && matchFor(holes[i].n);
@@ -830,7 +921,7 @@ function Round({ onMenu, saved, taby, bests, setBests, lineup, online, special =
       setRound(round.map((a, j) => (i === j ? nextEntry : a)));
     }
     const nextLie = reset ? tee : round[i].history.at(-1)?.end || tee;
-    const next = stance(holes[i], nextLie);
+    const next = golferStance(soloGolfer, holes[i], nextLie);
     const saved = reset && i !== number ? undefined : selections.current[i];
     const current = selections.current[number];
     selections.current[i] = saved ?? (freePlay ? current : teeDisc(i, current));
@@ -849,7 +940,7 @@ function Round({ onMenu, saved, taby, bests, setBests, lineup, online, special =
   const canRetry = !inTaby || ownFlight || !!entry.checkpoint;
   function retryThrow() {
     if (!canRetry) return;
-    if (!inTaby) {
+    if (!inTaby && phase !== 'mulligan') {
       clearTimeout(timer.current);
       setLanded(null);
       setPhase('ready');
@@ -860,7 +951,7 @@ function Round({ onMenu, saved, taby, bests, setBests, lineup, online, special =
     cancel();
     const before = ownFlight ? checkpoint.current : entry.checkpoint;
     const previousLie = before.history.at(-1)?.end || tee;
-    const next = { ...before.settings, power: stance(hole, previousLie).power, late: false };
+    const next = { ...before.settings, power: stance(hole, previousLie, before.settings, golfer?.puttRange).power, late: false };
     if (next.style !== 'PUTT') selections.current[number] = next.disc;
     setSettings(next);
     setPanel('');
@@ -923,7 +1014,7 @@ function Round({ onMenu, saved, taby, bests, setBests, lineup, online, special =
       } else setPhase('ready');
       return;
     }
-    checkpoint.current = inTaby && !local ? playerCheckpoint(entry, settings) : null;
+    checkpoint.current = !local && (inTaby || soloGolfer?.mulligan) ? playerCheckpoint(entry, settings) : null;
     const path = simulate(hole, final, lie);
     setSettings(final);
     engine.current.configure(final, path, false, lie, false, !!partner);
@@ -937,8 +1028,17 @@ function Round({ onMenu, saved, taby, bests, setBests, lineup, online, special =
   useEffect(() => {
     function down(e) {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
-      if (local?.pending) {
-        if (e.key === 'Escape' && online) onMenu();
+      if (e.key === 'Escape') {
+        // Don't let the browser dismiss a dialog opened by this same keypress.
+        e.preventDefault();
+        if (e.repeat) return;
+      }
+      if (menuOpen) {
+        if (e.key === 'Escape') setMenuOpen(false);
+        return;
+      }
+      if (pending) {
+        if (e.key === 'Escape') openMenu();
         if (watching) return;
         if (e.repeat) return;
         if (e.code === 'KeyR') decideRetry(true);
@@ -999,6 +1099,10 @@ function Round({ onMenu, saved, taby, bests, setBests, lineup, online, special =
           changeStyle();
           return;
         }
+        if (!local && !panel && !done && !putt && e.code === 'KeyV') {
+          setPreview((visible) => !visible);
+          return;
+        }
         if (ready && e.code === 'KeyM') {
           setShowMap((v) => !v);
           return;
@@ -1010,7 +1114,7 @@ function Round({ onMenu, saved, taby, bests, setBests, lineup, online, special =
       }
       if (e.key === 'Escape') {
         if (charge.current || pointer.current) cancel();
-        else onMenu();
+        else openMenu();
         return;
       }
       if (e.code === 'Space') {
@@ -1051,7 +1155,7 @@ function Round({ onMenu, saved, taby, bests, setBests, lineup, online, special =
       e.preventDefault();
     }
     function up(e) {
-      if (e.code === 'Space') release();
+      if (!menuOpen && e.code === 'Space') release();
     }
     window.addEventListener('keydown', down);
     window.addEventListener('keyup', up);
@@ -1103,7 +1207,8 @@ function Round({ onMenu, saved, taby, bests, setBests, lineup, online, special =
         onLostPointerCapture={() => clearInterval(leanTimer.current)}
         aria-label={'Lean ' + (dir < 0 ? 'left' : 'right')}
       >
-        {label}
+        <kbd>{label}</kbd>
+        <span className="compact">{dir < 0 ? '−' : '+'}</span>
       </button>
     );
   }
@@ -1193,7 +1298,7 @@ function Round({ onMenu, saved, taby, bests, setBests, lineup, online, special =
                 title={local ? 'Scorecard · C' : 'Holes · H'}
               >
                 <span>
-                  {holeLabel(hole, number)}
+                  {holeLabel(hole, number)}{soloGolfer && <span style={{ color: soloGolfer.color }}> · {soloGolfer.name}</span>}
                   <small>
                     Par {hole.par} ·{' '}
                     {inTaby && !(computer ? partner.throws : throws)
@@ -1238,21 +1343,8 @@ function Round({ onMenu, saved, taby, bests, setBests, lineup, online, special =
               )}
             </div>
             <div className="tools">
-              {!local && !done && (
-                <button title={retryLabel + ' · R'} disabled={!loaded || error || !canRetry} onClick={retryThrow}>
-                  <kbd>R</kbd> {retryLabel}
-                </button>
-              )}
               <button title="Map · M" aria-pressed={showMap} onClick={() => setShowMap(!showMap)}>
                 <Icon name="map" />
-              </button>
-              <button
-                title="Flight preview"
-                disabled={busy}
-                aria-pressed={preview}
-                onClick={() => setPreview(!preview)}
-              >
-                <Icon name="eye" />
               </button>
               <button
                 title={music ? 'Mute music' : 'Unmute music'}
@@ -1276,8 +1368,8 @@ function Round({ onMenu, saved, taby, bests, setBests, lineup, online, special =
               >
                 <Icon name={sound ? 'sound' : 'mute'} />
               </button>
-              <button title="Main menu · Esc" onClick={onMenu}>
-                Main menu
+              <button title="Menu · Esc" aria-haspopup="dialog" onClick={openMenu}>
+                Menu
               </button>
             </div>
           </header>
@@ -1327,7 +1419,7 @@ function Round({ onMenu, saved, taby, bests, setBests, lineup, online, special =
             </button>
           )}
           {showMap && !done && !computer && (
-            <MapView hole={hole} shot={shot} previous={last} lie={lie} aim={aim} show={preview && !done} />
+            <MapView hole={hole} shot={shot} previous={last} lie={lie} aim={aim} show={preview && !putt} />
           )}
           {(!loaded || error) && (
             <div className="notice">
@@ -1337,44 +1429,94 @@ function Round({ onMenu, saved, taby, bests, setBests, lineup, online, special =
           {((ready && putt) || (released && style === 'PUTT')) && (
             <PuttMeter golfer={golfer} meters={distance(lie, hole)} reading={reading} released={released} />
           )}
-          {(ready || charging) && (
-            <>
-              {!putt && <div className="reticle" style={{ transform: 'rotate(' + lean + 'deg)' }} />}
-              <footer>
-                <div className="hands">
-                  <button
-                    className="bag-key"
-                    title={putt ? 'Automatic putter' : 'Open bag · B'}
-                    disabled={busy || putt}
-                    onClick={() => toggle('bag')}
-                  >
-                    <i style={{ background: bag[disc].color }} />
-                    <span>
-                      {bag[disc].name}
-                      <small>{numbers(bag[disc])}</small>
-                    </span>
+          {!done && !panel && !pending && (
+            <footer>
+              {(ready || charging) && (
+                <>
+                  {ready && !preview && !putt && (
+                    <dl className="throw-reference" aria-label="Throw estimate">
+                      <div>
+                        <dt>Carry at {previewPower}%</dt>
+                        <dd>≈ {Math.round(shot.travel)} m</dd>
+                      </div>
+                      <div>
+                        <dt>Left to basket</dt>
+                        <dd>{Math.round(distance(lie, hole))} m</dd>
+                      </div>
+                    </dl>
+                  )}
+                  <div className="hands">
+                    <button
+                      className="bag-key"
+                      title={putt ? 'Automatic putter' : 'Open bag · B'}
+                      disabled={busy || putt}
+                      onClick={() => toggle('bag')}
+                    >
+                      <i style={{ background: bag[disc].color }} />
+                      <span>
+                        {bag[disc].name}
+                        <small>{numbers(bag[disc])}</small>
+                      </span>
+                      {!putt && (
+                        <>
+                          <Icon name="bag" />
+                          <kbd>B</kbd>
+                        </>
+                      )}
+                    </button>
                     {!putt && (
-                      <>
-                        <Icon name="bag" />
-                        <kbd>B</kbd>
-                      </>
+                      <button disabled={busy} onClick={changeStyle} title="Switch throwing style · F">
+                        <span className="style-name">{style === 'RHBH' ? 'Backhand' : 'Forehand'}</span>
+                        <span className="compact">{style === 'RHBH' ? 'BH' : 'FH'}</span>
+                        <kbd>F</kbd>
+                      </button>
                     )}
+                  </div>
+                </>
+              )}
+              <div className="shot-actions">
+                {!putt && (
+                  <button
+                    title={local ? (preview ? 'Flight path · Fixed for everyone' : 'Short guide · Fixed for everyone') : 'Flight preview · V'}
+                    aria-label="Aim assist"
+                    aria-keyshortcuts={local ? undefined : 'V'}
+                    disabled={busy || !!local}
+                    aria-pressed={preview}
+                    onClick={() => setPreview(!preview)}
+                  >
+                    <Icon name="eye" />
+                    <span className="action-name">{local ? (preview ? 'Flight path' : 'Short guide') : 'Aim assist'}</span>
+                    {!local && <kbd>V</kbd>}
                   </button>
-                  <button disabled={busy || putt} onClick={changeStyle}>
-                    {putt ? 'Putting' : style === 'RHBH' ? 'Backhand' : 'Forehand'} {!putt && <kbd>F</kbd>}
+                )}
+                {!local && (
+                  <button
+                    title={retryLabel + ' · R'}
+                    aria-label={retryLabel}
+                    aria-keyshortcuts="R"
+                    disabled={!loaded || error || !canRetry}
+                    onClick={retryThrow}
+                  >
+                    <Icon name="retry" />
+                    <span className="action-name">{retryLabel}</span> <kbd>R</kbd>
                   </button>
-                </div>
+                )}
+              </div>
+              {(ready || charging) && (
                 <div className="guides">
                   {!putt && (
-                    <div>
-                      {leanButton(-1, 'A')}{' '}
-                      {angle === 0 ? 'Flat' : (angle < 0 ? 'Hyzer ' : 'Anhyzer ') + Math.abs(angle) + '°'}{' '}
+                    <div className="tilt">
+                      {leanButton(-1, 'A')}
+                      <span className="tilt-name">
+                        {angle === 0 ? 'Flat' : (angle < 0 ? 'Hyzer ' : 'Anhyzer ') + Math.abs(angle) + '°'}
+                      </span>
+                      <span className="compact">{lean}°</span>
                       {leanButton(1, 'D')}
                     </div>
                   )}
                   {putt ? (
-                    <button className="hold" onClick={begin}>
-                      Putt in the centre · Click or Space
+                    <button className="hold" title="Putt in the centre · Space" onClick={begin}>
+                      Putt <kbd>Space</kbd>
                     </button>
                   ) : (
                     <>
@@ -1383,37 +1525,37 @@ function Round({ onMenu, saved, taby, bests, setBests, lineup, online, special =
                         onClick={resetAim}
                         disabled={busy}
                       >
-                        Aim {pitch.toFixed(1)}°
+                        <span className="pitch-label">Aim</span>{pitch.toFixed(1)}°
                       </button>
                       <button
                         className="hold"
                         title="Drag to aim, hold Space, Esc to cancel"
                         onPointerDown={(e) => {
-                          if (e.pointerType === 'mouse') return;
+                          if (e.button !== 0) return;
                           e.currentTarget.setPointerCapture(e.pointerId);
                           begin();
                         }}
-                        onPointerUp={(e) => e.pointerType !== 'mouse' && release()}
+                        onPointerUp={release}
                         onPointerCancel={cancel}
                       >
-                        {charging ? 'Release' : 'Hold Space to throw'}
+                        {charging ? 'Release' : <>Throw <kbd>Space</kbd><small>Hold</small></>}
                       </button>
                     </>
                   )}
                 </div>
-              </footer>
-            </>
+              )}
+            </footer>
           )}
-          {(charging || (released && style !== 'PUTT' && !perfect && !settings.late)) && (
+          {(charging || remoteCharge || (released && style !== 'PUTT' && !perfect && !settings.late)) && (
             <div
               ref={powerMeter}
               className={released ? 'meter released' : settings.late ? 'meter overheld' : perfect ? 'meter in-window' : 'meter'}
               aria-valuetext={settings.late ? '100%, late release' : undefined}
               role="meter"
               aria-label="Throw power"
-              aria-valuenow={power}
+              aria-valuenow={Math.round(power)}
             >
-              <strong>{power}%</strong>
+              <strong>{Math.round(power)}%</strong>
               <small>{preview ? Math.round(shot.travel) + ' m' : charging && 'Release'}</small>
               <span className="power-track">
                 <span style={{ width: power + '%' }} />
@@ -1440,10 +1582,10 @@ function Round({ onMenu, saved, taby, bests, setBests, lineup, online, special =
               {landed.result} · {landed.travel.toFixed(1)} m
             </div>
           )}
-          {local?.pending && (
+          {pending && (
             <section className="summary" role="dialog" aria-label="David’s mulligan">
               <h2>David’s throw</h2>
-              <p>{local.pending.result} · {Math.round(distance(local.pending.end, hole))} m left</p>
+              <p>{pending.result} · {Math.round(distance(pending.end, hole))} m left</p>
               {watching ? <p>Waiting for David’s decision…</p> : <>
                 <button onClick={() => decideRetry(true)}>Use free rethrow <kbd>R</kbd></button>
                 <button className="next" onClick={() => decideRetry(false)}>Keep throw <kbd>Enter</kbd></button>
@@ -1455,7 +1597,7 @@ function Round({ onMenu, saved, taby, bests, setBests, lineup, online, special =
               <section className="inventory local-summary" role="dialog" aria-label="Local scores">
                 <h2>{lastHole ? 'Round complete' : holeLabel(hole, number) + ' complete'}</h2>
                 <LocalScores game={local} lineup={lineup} final={lastHole} />
-                <button onClick={onMenu}>Main menu</button>
+                <button onClick={openMenu}>Menu</button>
                 {online ? online.seat === 0 ? (
                   <button className="next" onClick={() => online.send('next')}>
                     {lastHole ? 'Play again' : 'Next hole'}
@@ -1550,6 +1692,14 @@ function Round({ onMenu, saved, taby, bests, setBests, lineup, online, special =
             </section>
           )}
         </>
+      )}
+      {menuOpen && (
+        <RoundMenu
+          online={online}
+          hole={holeLabel(hole, number) + ' · ' + hole.name}
+          onResume={() => setMenuOpen(false)}
+          onLeave={onMenu}
+        />
       )}
       {panel && (
         <div className="veil" onClick={() => toggle(panel)}>

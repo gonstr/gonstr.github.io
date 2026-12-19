@@ -1,7 +1,7 @@
 /** @jest-environment node */
 import { PlaneGeometry } from 'three';
 import { createPhysics, loadPhysics } from './physics';
-import { puttTarget, timedPutt, aimPutt, defaults, distance, holes, stance, tee, ground } from './course';
+import { puttSweep, puttTarget, timedPutt, aimPutt, defaults, distance, holes, stance, tee, ground } from './course';
 
 beforeAll(async () => {
   await loadPhysics();
@@ -134,7 +134,7 @@ test('single sweep puts both axes on centre together and tightens with distance'
   try {
     for (const d of [2, 5, 10, 15, 18]) {
       const lie = { x: empty.x, z: empty.z - d };
-      const crossing = 530 - 210 * Math.min(1, (d - 2) / 13);
+      const crossing = puttSweep(d) / 2;
       const release = (ms) => {
         const point = puttTarget(d, crossing + ms);
         world.start(timedPutt(empty, lie, point), lie);

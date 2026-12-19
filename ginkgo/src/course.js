@@ -189,18 +189,32 @@ export const longPuttDistance = 15;
 export function putting(h, lie, range = 18) {
   return distance(h, lie) <= range;
 }
-// A single figure-eight sweep through the sweet spot. With distance the
-// target tightens and the dot crosses it faster. Each crossing is dead centre.
-export function puttTarget(meters, ms) {
-  const difficulty = clamp((meters - 2) / (longPuttDistance - 2), 0, 1);
-  const phase = (ms * Math.PI) / (1060 - 420 * difficulty);
+// Preserve the easy rhythm inside 5 m. The sweep keeps speeding up through
+// the longest playable putt, including Maxi's extra three metres.
+const puttDifficulty = (meters) => clamp((meters - 5) / 13, 0, 1);
+export const puttSweep = (meters) => 1060 - (420 / 13) * clamp(meters - 2, 0, 19);
+
+// Pick the starting phase and tempo once per attempt. Keep every pass through
+// the centre predictable once the player has seen the dot move.
+export function puttRhythm(meters, random = Math.random) {
+  const difficulty = puttDifficulty(meters);
+  if (!difficulty) return { offset: 0, tempo: 1 };
+  return {
+    offset: (random() * 2 - 1) * 0.32 * difficulty,
+    tempo: 1 + (random() * 2 - 1) * 0.12 * difficulty,
+  };
+}
+
+export function puttTarget(meters, ms, { offset = 0, tempo = 1 } = {}) {
+  const phase = Math.PI * (offset + ms * tempo / puttSweep(meters));
   const x = -Math.cos(phase),
     y = 0.33 * Math.sin(2 * phase);
-  const radius = clamp(1.75 / Math.max(1, meters), 0.105, 0.34);
+  const radius = clamp(1.75 / Math.max(1, meters), 0.08, 0.34) * (1 - 0.24 * puttDifficulty(meters));
   return { x, y, radius };
 }
 export function timedPutt(h, lie, { x, y }, range) {
-  const scale = 1 + 0.58 * clamp((distance(h, lie) - 1) / 5, 0, 1);
+  const meters = distance(h, lie);
+  const scale = 1 + 0.58 * clamp((meters - 1) / 5, 0, 1) + 1.3 * puttDifficulty(meters);
   return aimPutt(h, lie, x * scale, y * scale, range);
 }
 

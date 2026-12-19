@@ -3,8 +3,18 @@ import { golfers, localTotals } from './localRound';
 import { portraits } from './localGolfers';
 import { relative } from './scorecard';
 
+export function Score({ throws, par }) {
+  if (throws == null) return '–';
+  const result = throws === 1 ? 'Hole in one' : [
+    'Albatross', 'Eagle', 'Birdie', 'Par', 'Bogey', 'Double bogey', 'Triple bogey', 'Quadruple bogey or worse',
+  ][Math.max(0, Math.min(7, throws - par + 3))];
+  return <span className="hole-score" data-score={result} title={result} aria-label={throws + ' · ' + result}>{throws}</span>;
+}
+
 let photos;
-export function Picker({ onBack, onPlay, course, lobby }) {
+export function Picker({ onBack, onPlay, course, lobby, solo = false }) {
+  const [preview, setPreview] = useState(false);
+  const fullPath = lobby ? lobby.preview : preview;
   const [selected, setSelected] = useState([]);
   const [images, setImages] = useState(photos);
   useEffect(() => {
@@ -20,15 +30,33 @@ export function Picker({ onBack, onPlay, course, lobby }) {
     return () => cancelAnimationFrame(frame);
   }, [images]);
   function toggle(golfer) {
+    if (solo) {
+      setSelected([golfer]);
+      return;
+    }
     setSelected((list) => list.includes(golfer) ? list.filter((p) => p !== golfer) : [...list, golfer]);
   }
   return (
-    <div className="flight-game golf-menu local-picker" role="dialog" aria-label={lobby ? 'Online multiplayer' : 'Local multiplayer'}>
+    <div className="flight-game golf-menu local-picker" role="dialog" aria-label={solo ? 'Singleplayer' : lobby ? 'Online multiplayer' : 'Local multiplayer'}>
       <section>
         <button className="local-back" onClick={onBack}>← {lobby ? 'Main menu' : 'Courses'}</button>
-        <h1>{lobby ? 'Choose your golfer' : 'Choose your golfers'}</h1>
-        <p>{course} · {lobby ? 'Invite up to three friends. Each player picks one golfer.' : 'Pick 2–4 golfers in tee order. Take turns on this computer.'}</p>
+        <h1>{solo || lobby ? 'Choose your golfer' : 'Choose your golfers'}</h1>
+        <p>{course} · {solo ? 'Pick one golfer for your round.' : lobby ? 'Invite up to three friends. Each player picks one golfer.' : 'Pick 2–4 golfers in tee order. Take turns on this computer.'}</p>
         {lobby?.banner}
+        {!solo && (
+          <div className="aim-choice">
+            <strong>Aim guide for everyone</strong>
+            {lobby && lobby.seat !== 0 ? (
+              <span>{fullPath ? 'Flight path' : 'Short guide'} · Host’s choice</span>
+            ) : (
+              <select aria-label="Aim guide for everyone" value={fullPath ? 'full' : 'short'}
+                onChange={(event) => (lobby ? lobby.setPreview : setPreview)(event.target.value === 'full')}>
+                <option value="full">Flight path</option>
+                <option value="short">Short guide</option>
+              </select>
+            )}
+          </div>
+        )}
         <div className="golfers">
           {golfers.map((g, i) => {
             const position = lobby ? lobby.picks.indexOf(i) : selected.indexOf(g);
@@ -38,7 +66,7 @@ export function Picker({ onBack, onPlay, course, lobby }) {
                 style={{ '--accent': g.color }}>
                 <span className="portrait">
                   {images?.[i] && <img alt="" src={images[i]} />}
-                  <b>{position < 0 ? '+' : 'P' + (position + 1)}</b>
+                  <b>{position < 0 ? '+' : solo ? '✓' : 'P' + (position + 1)}</b>
                 </span>
                 <strong>{g.name}</strong>
                 <small>{g.title}</small>
@@ -52,7 +80,7 @@ export function Picker({ onBack, onPlay, course, lobby }) {
         </div>
         {lobby ? lobby.footer : <div className="local-start">
           <span aria-live="polite">{selected.map((g) => g.name).join(' → ') || 'Select a golfer to start'}</span>
-          <button disabled={selected.length < 2} onClick={() => onPlay(selected)}>Start round →</button>
+          <button disabled={selected.length < (solo ? 1 : 2)} onClick={() => onPlay(selected, preview)}>Start round →</button>
         </div>}
       </section>
     </div>
@@ -87,12 +115,12 @@ export function LocalScores({ game, lineup, par, final = false }) {
           {game.rows.map((row, index) => (
             <tr key={index}>
               <th>{index + 1}</th><td>{row.par}</td>
-              {row.scores.map((n, i) => <td key={i}>{n}</td>)}
+              {row.scores.map((n, i) => <td key={i}><Score throws={n} par={row.par} /></td>)}
             </tr>
           ))}
           {!game.complete && (
             <tr><th>{game.rows.length + 1}</th><td>{par}</td>
-              {game.players.map((p, i) => <td key={i}>{p.shots}{p.done && ' ✓'}</td>)}
+              {game.players.map((p, i) => <td key={i}>{p.done ? <Score throws={p.shots} par={par} /> : p.shots}</td>)}
             </tr>
           )}
         </tbody>

@@ -1,6 +1,7 @@
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App';
+import * as course from './course';
 
 jest.mock('./fairway', () => ({}));
 jest.mock('./physics', () => ({ loadPhysics: () => new Promise(() => {}) }));
@@ -8,6 +9,9 @@ jest.mock('./physics', () => ({ loadPhysics: () => new Promise(() => {}) }));
 let host, root;
 beforeEach(() => {
   global.IS_REACT_ACT_ENVIRONMENT = true;
+  // jsdom does not implement the native dialog methods.
+  HTMLDialogElement.prototype.showModal = jest.fn();
+  HTMLDialogElement.prototype.close = jest.fn();
   host = document.createElement('div');
   root = createRoot(host);
 });
@@ -74,9 +78,99 @@ test.each([
   await visit(path);
   if (!challenge) act(() => host.querySelector('.golf-choice').click());
   act(() => host.querySelector('.golf-choice').click());
+  if (!challenge) {
+    act(() => host.querySelector('.golfers button').click());
+    act(() => host.querySelector('.local-start button').click());
+  }
   expect(!!host.querySelector('.challenge-list')).toBe(challenge);
+  expect(host.querySelector('[aria-keyshortcuts="V"]')).toHaveAttribute('aria-pressed', String(challenge));
   act(() => { window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyH' })); });
   expect(host.querySelector('.holes')).toBeTruthy();
   expect(host.querySelector('[aria-label="Play mode"]')).toBeNull();
   expect(host.textContent.includes('Locked')).toBe(challenge);
+});
+
+test('solo can switch guides but local multiplayer shares the setup selection', async () => {
+  await visit('/discgolf/');
+  act(() => host.querySelector('.golf-choice').click());
+  act(() => host.querySelector('.golf-choice').click());
+  expect(host.querySelector('.local-start button')).toBeDisabled();
+  expect(host.querySelector('.aim-choice')).toBeNull();
+  const cards = host.querySelectorAll('.golfers button');
+  expect(cards).toHaveLength(4);
+  act(() => cards[0].click());
+  act(() => cards[2].click());
+  expect(host.querySelectorAll('.golfers [aria-pressed="true"]')).toHaveLength(1);
+  act(() => host.querySelector('.local-start button').click());
+  expect(host.querySelector('.hole-label')).toHaveTextContent('Tom');
+  const eye = host.querySelector('[aria-keyshortcuts="V"]');
+  const toggle = () => act(() => { window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyV' })); });
+  expect(eye).toHaveAttribute('aria-pressed', 'false');
+  toggle();
+  expect(eye).toHaveAttribute('aria-pressed', 'true');
+  act(() => eye.click());
+  expect(eye).toHaveAttribute('aria-pressed', 'false');
+  expect(eye.closest('footer')).toBeTruthy();
+  expect(host.querySelector('footer [aria-keyshortcuts="R"]')).toHaveTextContent('Restart hole');
+  const escape = () => act(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); });
+  act(() => host.querySelector('[title="Menu · Esc"]').click());
+  expect(host.querySelector('.round-menu')).toHaveTextContent('Resume');
+  toggle();
+  escape();
+  expect(host.querySelector('.round-menu')).toBeNull();
+  expect(eye).toHaveAttribute('aria-pressed', 'false');
+  escape();
+  act(() => host.querySelector('.resume').click());
+  expect(host.querySelector('.round-menu')).toBeNull();
+  escape();
+  act(() => host.querySelector('.round-menu button:last-child').click());
+  act(() => host.querySelectorAll('.golf-choice')[1].click());
+  act(() => host.querySelector('.golf-choice').click());
+  const select = host.querySelector('.aim-choice select');
+  expect(select.value).toBe('short');
+  act(() => {
+    select.value = 'full';
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  const golfers = host.querySelectorAll('.golfers button');
+  act(() => golfers[0].click());
+  act(() => golfers[1].click());
+  act(() => host.querySelector('.local-start button').click());
+  const locked = host.querySelector('[title^="Flight path"]');
+  expect(locked).toBeDisabled();
+  toggle();
+  expect(locked).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('putting hides the guide and ignores V without losing the previous setting', async () => {
+  const putting = jest.spyOn(course, 'putting').mockReturnValue(false);
+  try {
+    await visit('/ginko/#discgolf');
+    act(() => host.querySelector('.golf-choice').click());
+    const eye = () => host.querySelector('[aria-label="Aim assist"]');
+    const path = () => host.querySelector('.course-map polyline[stroke="white"]');
+    expect(eye()).toHaveAttribute('aria-pressed', 'true');
+    expect(path()).toBeTruthy();
+    const refresh = () => act(() => host.querySelector('[aria-label="Music"]').click());
+    putting.mockReturnValue(true);
+    refresh();
+    act(() => { window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyV' })); });
+    expect(eye()).toBeNull();
+    expect(path()).toBeNull();
+    putting.mockReturnValue(false);
+    refresh();
+    expect(eye()).toHaveAttribute('aria-pressed', 'true');
+    expect(path()).toBeTruthy();
+  } finally {
+    putting.mockRestore();
+  }
+});
+
+test('the Täby solo picker returns to course selection with Escape', async () => {
+  await visit('/discgolf/');
+  act(() => host.querySelector('.golf-choice').click());
+  act(() => host.querySelectorAll('.golf-choice')[1].click());
+  expect(host.querySelector('.local-picker')).toHaveTextContent('Täby Disc Golf');
+  act(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); });
+  expect(host.querySelector('h1')).toHaveTextContent('Choose a course');
 });

@@ -219,5 +219,6 @@ function Room({ request, Round, leave, bests, setBests }) {
     </div>
   );
   return <Picker onBack={leave} course={course === 'taby' ? 'Täby Disc Golf' : 'Homeward'}
-    lobby={{ banner, footer, picks: room.picks, seat, pick: (pick) => send('pick', { pick }) }} />;
+    lobby={{ banner, footer, preview: room.preview !== false, setPreview: (preview) => send('guide', { preview }),
+      picks: room.picks, seat, pick: (pick) => send('pick', { pick }) }} />;
 }
