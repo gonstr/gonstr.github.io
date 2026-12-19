@@ -212,14 +212,14 @@ export function puttTarget(meters, ms, { offset = 0, tempo = 1 } = {}) {
   const radius = clamp(1.75 / Math.max(1, meters), 0.08, 0.34) * (1 - 0.24 * puttDifficulty(meters));
   return { x, y, radius };
 }
-export function timedPutt(h, lie, { x, y }, range) {
+export function timedPutt(h, lie, { x, y }, range, effects) {
   const meters = distance(h, lie);
   const scale = 1 + 0.58 * clamp((meters - 1) / 5, 0, 1) + 1.3 * puttDifficulty(meters);
-  return aimPutt(h, lie, x * scale, y * scale, range);
+  return aimPutt(h, lie, x * scale, y * scale, range, effects);
 }
 
-export function aimPutt(h, lie, horizontal, vertical, range) {
-  const shot = stance(h, lie, defaults, range);
+export function aimPutt(h, lie, horizontal, vertical, range, effects) {
+  const shot = stance(h, lie, defaults, range, effects);
   shot.aim += horizontal * 3.6;
   shot.pitch += vertical * 3.8;
   return shot;
@@ -280,10 +280,10 @@ function straddle(h, lie, d) {
   return null;
 }
 
-export function stance(hole, lie, old = defaults, range) {
+export function stance(hole, lie, old = defaults, range, effects) {
   const putt = putting(hole, lie, range);
   const d = distance(hole, lie);
-  const offset = putt && straddle(hole, lie, d);
+  const offset = putt && straddle(effects?.forest ? { ...hole, branches: [] } : hole, lie, d);
   const release = offset || lie;
   const rise = ground(hole, hole.x, hole.z) - ground(hole, release.x, release.z);
   // On Täby's steeper greens the old 20° limit put the centre of the
@@ -294,6 +294,7 @@ export function stance(hole, lie, old = defaults, range) {
     ...defaults,
     style: putt ? 'PUTT' : old.style === 'PUTT' ? 'RHBH' : old.style,
     disc: putt ? 0 : old.disc,
+    ...effects,
     ...(offset && { straddle: offset }),
     aim: putt ? (Math.atan2(hole.x - release.x, hole.z - release.z) * 180) / Math.PI : lineUp(hole, lie),
     pitch: putt ? puttPitch : drivePitch(hole, lie),
@@ -327,7 +328,7 @@ export function releaseThrow(settings, elapsedMs, random = Math.random) {
   const shot = { ...settings, ...chargePower(elapsedMs) };
   if (!shot.late || shot.style === 'PUTT') return shot;
 
-  const severity = missSeverity(elapsedMs) * (settings.drift ?? 1);
+  const severity = missSeverity(elapsedMs);
   const degrees = (limit) => Math.max(0.1, Math.round(limit * severity * 10) / 10);
   const direction = Math.floor(random() * 4);
   const horizontal = direction < 2;
@@ -349,14 +350,15 @@ export function launch(h, s, lie) {
   const release = s.straddle || lie;
   const yaw = (s.aim * Math.PI) / 180,
     pitch = (s.pitch * Math.PI) / 180;
-  const rate = isPerfect(s) ? 1 + (s.perfectBonus ?? perfectBonus) / 100 : s.power / 100;
+  const perfect = isPerfect(s);
+  const rate = perfect ? 1 + (s.perfectBonus ?? perfectBonus) / 100 : s.power / 100;
   // Softer putts shed the same fraction of speed over a shorter carry.
   const carry = Math.max(2.52, 0.28 * s.power);
   const speed = putt ? 4 + rate * 18 : (4 + rate * (20 + mold.speed * 0.62)) * (s.speedFactor ?? 1);
   const dx = Math.sin(yaw),
     dz = Math.cos(yaw);
   return {
-    mold,
+    mold: perfect && s.forest ? { ...mold, glide: mold.glide + 1 } : mold,
     putt,
     dx,
     dz,
@@ -445,4 +447,23 @@ export function simulate(h, s, lie = tee) {
     p.z += v.z * DT;
   }
   return { points, travel: distance(lie, p) };
+}
+
+// Compare discs on the same level field, independent of the current lie and aim.
+export function bagRanges(golfer) {
+  const field = { x: 0, z: 300, height: () => 0 };
+  return bag.map((_, disc) =>
+    [75, 100].map((power) => {
+      const shot = simulate(field, {
+        ...defaults,
+        disc,
+        pitch: 10,
+        power,
+        late: false,
+        speedFactor: golfer?.speed,
+        ...golfer?.effects,
+      });
+      return Math.round(shot.travel / 5) * 5;
+    }),
+  );
 }

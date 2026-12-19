@@ -1,5 +1,5 @@
 import { advanceLocal, golferStance, golfers, localStance, localTotals, playerCharge, playerTarget, recordLocal, startLocal, takeMulligan } from './localRound';
-import { defaults, holes, launch, releaseThrow, simulate, tee } from './course';
+import { bag, bagRanges, defaults, holes, launch, releaseThrow, simulate, tee } from './course';
 
 const [david, maxi, tom, anna] = golfers;
 const hole = holes[0];
@@ -56,7 +56,7 @@ test('David can keep a miss and spend his single rethrow later without changing 
   expect(advanceLocal(game).used).toBe(true);
 });
 
-test('Maxi gets the longer putt range and slower putting meter, Anna gets less late drift', () => {
+test('Maxi gets the longer putt range and slower putting meter, Anna has normal late drift', () => {
   const lineup = [maxi, anna];
   const game = startLocal(lineup);
   game.players[0].lie = { x: 0, z: hole.z - 20 };
@@ -64,7 +64,7 @@ test('Maxi gets the longer putt range and slower putting meter, Anna gets less l
   expect(playerTarget(maxi, 15, 320 * 1.36).x).toBeCloseTo(0);
   const shot = localStance({ ...game, turn: 1 }, lineup, hole);
   expect(shot.speedFactor).toBe(anna.speed);
-  expect(releaseThrow(shot, 2620, () => 0).lean).toBe(-1);
+  expect(releaseThrow(shot, 2620, () => 0).lean).toBe(-2);
   expect(releaseThrow(shot, 1500, () => 0).lean).toBe(0);
 });
 
@@ -81,19 +81,20 @@ test.each([2, 3, 4])('%i local players complete an 18-hole round without duplica
   expect(localTotals(game)).toEqual(lineup.map(() => -36));
 });
 
-test('Maxi has 90% power and Anna 80%, with corresponding flat-ground carry', () => {
+test('Base power tracks flat-ground carry relative to Tom', () => {
   const flat = { ...hole, z: 400, height: () => 0 };
   const carry = (g) => simulate(flat, { ...defaults, pitch: 14, speedFactor: g.speed }).travel;
+  expect(david.power).toBe(110);
+  expect(carry(david) / carry(tom)).toBeCloseTo(1.1, 1);
   expect(maxi.power).toBe(90);
-  expect(anna.power).toBe(80);
+  expect(anna.power).toBe(85);
   expect(carry(maxi) / carry(tom)).toBeCloseTo(0.9, 1);
-  expect(carry(anna) / carry(tom)).toBeCloseTo(0.8, 1);
+  expect(carry(anna) / carry(tom)).toBeCloseTo(0.85, 2);
   expect(carry(anna)).toBeLessThan(carry(maxi));
 });
 
-test.each(golfers)('$name charges at the displayed power percentage', (g) => {
-  expect(g.meter * 100).toBe(g.power);
-  const peak = 1500 / g.meter;
+test.each(golfers)('$name reaches full power at the displayed consistency timing', (g) => {
+  const peak = 1500 * g.consistency / 100;
   expect(playerCharge(peak - 1, g)).toBeLessThan(1500);
   expect(playerCharge(peak, g)).toBeCloseTo(1500);
 });
@@ -105,15 +106,18 @@ test('Tom gets 200 ms of perfect timing before the normal one-second drift ramp'
   expect(playerCharge(1620)).toBe(1620);
 });
 
-test('Anna gets 12% only on perfect throws, even after recentering', () => {
+test('Anna gains glide only on perfect throws and keeps her normal launch speed', () => {
   const lineup = [anna, tom];
   const game = startLocal(lineup);
   const settings = localStance(game, lineup, hole, { ...defaults, disc: 4 });
-  const speed = (ms) => launch(hole, releaseThrow(settings, playerCharge(ms, anna)), tee).speed;
-  const base = launch(hole, { ...settings, power: 0 }, tee).speed;
-  expect(settings.disc).toBe(4);
-  expect(speed(1900) - base).toBeCloseTo((speed(2100) - base) * 1.12);
-  expect(localStance({ ...game, turn: 1 }, lineup, hole).perfectBonus).toBeUndefined();
+  expect(anna.consistency).toBe(tom.consistency);
+  const perfect = releaseThrow(settings, playerCharge(1500, anna));
+  const normal = { ...perfect, forest: false };
+  expect(launch(hole, perfect, tee).speed).toBe(launch(hole, normal, tee).speed);
+  expect(simulate(hole, perfect).travel).toBeGreaterThan(simulate(hole, normal).travel);
+  expect(launch(hole, { ...perfect, late: true }, tee).mold).toBe(bag[4]);
+  expect(launch(hole, { ...perfect, power: 90 }, tee).mold).toBe(bag[4]);
+  expect(localStance({ ...game, turn: 1 }, lineup, hole).forest).toBeFalsy();
 });
 
 test.each(golfers)('$name has the same stance and perks in solo and multiplayer', (golfer) => {
@@ -125,4 +129,56 @@ test.each(golfers)('$name has the same stance and perks in solo and multiplayer'
     expect(localStance(game, [golfer, anna], hole, current)).toEqual({ ...solo, player: 0 });
     expect(solo.style === 'PUTT').toBe(hole.z - lie.z <= golfer.puttRange);
   }
+});
+
+test('bag ranges reflect each golfer’s launch speed across the full bag', () => {
+  // Compare base speed alone. Anna’s perfect glide can close the gap to Maxi.
+  const ranges = [anna, maxi, tom, david].map(({ speed }) => bagRanges({ speed }));
+  expect(bagRanges()).toEqual(bagRanges(tom));
+  for (const player of ranges) {
+    expect(player).toHaveLength(bag.length);
+    for (const [low, high] of player) {
+      expect(low).toBeGreaterThan(0);
+      expect(high).toBeGreaterThan(low);
+    }
+  }
+  for (let i = 1; i < ranges.length; i++) {
+    expect(ranges[i][6][0]).toBeGreaterThan(ranges[i - 1][6][0]);
+    expect(ranges[i][6][1]).toBeGreaterThan(ranges[i - 1][6][1]);
+  }
+});
+
+test('bag ranges include the golfer’s perfect release bonus only at the upper end', () => {
+  const aurora = bag.findIndex((disc) => disc.name === 'Aurora');
+  expect(bagRanges(tom)[aurora]).toEqual([90, 135]);
+  const [low, high] = bagRanges(anna)[aurora];
+  const standard = bagRanges({ speed: anna.speed })[aurora];
+  expect(low).toBe(standard[0]);
+  expect(high).toBeGreaterThan(standard[1]);
+});
+
+test('David’s extra power applies only on perfect throws, including bag estimates', () => {
+  const plan = golferStance(david, hole, tee);
+  expect(plan.perfectBonus).toBe(10);
+  const speed = (power, late, perfectBonus) => launch(hole, { ...plan, power, late, perfectBonus }, tee).speed;
+  expect(speed(100, false, plan.perfectBonus)).toBeGreaterThan(speed(100, false));
+  expect(speed(100, true, plan.perfectBonus)).toBe(speed(100, true));
+  expect(speed(80, false, plan.perfectBonus)).toBe(speed(80, false));
+  const [low, high] = bagRanges(david)[6];
+  const standard = bagRanges({ speed: david.speed })[6];
+  expect(low).toBe(standard[0]);
+  expect(high).toBeGreaterThan(standard[1]);
+});
+
+test('Tom charges more slowly on approaches, keeping his perfect window and normal late drift', () => {
+  expect(playerCharge(900, tom, 18)).toBe(900);
+  expect(playerCharge(900, tom, 19)).toBe(750);
+  expect(playerCharge(900, tom, 40)).toBe(750);
+  expect(playerCharge(900, tom, 41)).toBe(900);
+  expect(playerCharge(900, anna, 30)).toBe(900);
+  expect(playerCharge(1800, tom, 30)).toBe(1500);
+  expect(playerCharge(1999, tom, 30)).toBe(1619);
+  expect(playerCharge(2000, tom, 30)).toBe(1620);
+  const plan = golferStance(tom, hole, tee);
+  expect(releaseThrow(plan, playerCharge(3000, tom, 30), () => 0).lean).toBe(-2);
 });

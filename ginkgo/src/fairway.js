@@ -36,10 +36,11 @@ function aimMarkerTexture() {
   return texture;
 }
 
-export function createFairway(host, pin, hole, finish, onSettled, players, model) {
-  if (!onSettled || players) return renderFairway(host, pin, hole, finish, { players, model });
+export function createFairway(host, { pin, angles }, hole, finish, onSettled, players, model) {
+  if (!onSettled || players) return renderFairway(host, pin, hole, finish, { players, model, angles });
   return renderFairway(host, pin, hole, finish, {
     onSettled,
+    angles,
     together: storyPair,
     practice: storyPractice,
     homeward: storyEnding,
@@ -47,7 +48,7 @@ export function createFairway(host, pin, hole, finish, onSettled, players, model
 }
 
 export function renderFairway(host, pin, hole, finish, options) {
-  const { onSettled, together, practice, homeward, players } = options;
+  const { onSettled, together, practice, homeward, players, angles } = options;
   const renderer = new T.WebGLRenderer({ antialias: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.7));
   renderer.shadowMap.enabled = true;
@@ -340,7 +341,7 @@ export function renderFairway(host, pin, hole, finish, options) {
     tail.visible = false;
     sight.visible = preview === 'short' && s.style !== 'PUTT';
     dots.visible = s.style !== 'PUTT' && (preview === true || sight.visible);
-    if (sight.visible) alignSight(s, lie);
+    if (dots.visible) alignSight(s, lie);
     rim.material.color.set(bag[s.disc].color);
   }
   const viewport = new T.Vector2();
@@ -528,10 +529,19 @@ export function renderFairway(host, pin, hole, finish, options) {
     const mark = vec(hole.x, basketY + 2.8, -hole.z).project(camera);
     pin.style.left = Math.max(10, Math.min(90, 50 + mark.x * 50)) + '%';
     // Keep the distance badge above the short guide when aiming at the basket.
-    if (sight.visible) {
+    if (dots.visible) {
       const tip = dotPosition.copy(sight.position).project(camera);
-      if (Math.abs(mark.x - tip.x) * viewport.x < 120 && Math.abs(mark.y - tip.y) * viewport.y < 100) {
+      const dx = Math.abs(mark.x - tip.x) * viewport.x / 2;
+      const dy = (mark.y - tip.y) * viewport.y / 2;
+      if (sight.visible && dx < 60 && Math.abs(dy) < 50) {
         mark.y = Math.max(mark.y, tip.y + 44 / viewport.y);
+      }
+      if (angles && !angles.hidden) {
+        // Leave space for the distance badge and keep the sight itself clear.
+        const y = (1 - tip.y) * viewport.y / 2;
+        const above = y - (dx < 130 ? Math.max(90, dy + 66) : 58);
+        angles.style.top = (above < 65 ? y + 30 : above) + 'px';
+        angles.style.left = (50 + tip.x * 50) + '%';
       }
     }
     pin.style.top = 50 - mark.y * 50 + '%';

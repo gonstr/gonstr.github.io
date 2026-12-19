@@ -19,6 +19,10 @@ const materials = {
 };
 const up = new Vector3(0, 1, 0);
 const mass = 0.175;
+// Rapier uses the upper 16 bits for membership and the lower 16 for the filter.
+// Only branches and crowns belong exclusively to group 2.
+const foliageGroup = 0x0002ffff;
+const skipFoliage = 0xffff0001;
 
 // Physics uses positive Z down the fairway. The renderer mirrors Z.
 export function createPhysics(h, random = Math.random) {
@@ -61,7 +65,7 @@ export function createPhysics(h, random = Math.random) {
       const top = 0.91;
       add(
         'brush',
-        R.ColliderDesc.cylinder((t.height * (top - bottom)) / 2, t.crown * 0.76).setSensor(true),
+        R.ColliderDesc.cylinder((t.height * (top - bottom)) / 2, t.crown * 0.76).setSensor(true).setCollisionGroups(foliageGroup),
         t.x,
         t.base + (t.height * (top + bottom)) / 2,
         t.z,
@@ -81,7 +85,7 @@ export function createPhysics(h, random = Math.random) {
     const dir = new Vector3(b.dx, b.dy, b.dz);
     add(
       'branch',
-      R.ColliderDesc.capsule(dir.length() / 2, b.radius || 0.058).setRotation(
+      R.ColliderDesc.capsule(dir.length() / 2, b.radius || 0.058).setCollisionGroups(foliageGroup).setRotation(
         new Quaternion().setFromUnitVectors(up, dir.normalize()),
       ),
       b.x + b.dx / 2,
@@ -102,6 +106,14 @@ export function createPhysics(h, random = Math.random) {
   // triangle can be crossed between solver iterations by the thin rim.
   let terrain;
   const tiles = new Map();
+  let hardSkip = false;
+  function tuneGround(collider) {
+    const type = surfaces.get(collider.handle);
+    if (type !== 'path' && type !== 'rock') return;
+    const [friction, bounce] = materials[type];
+    collider.setFriction(hardSkip ? friction * 0.65 : friction);
+    collider.setRestitution(hardSkip ? bounce + 0.2 : bounce);
+  }
   function updateTiles(p) {
     if (!terrain) return;
     const { vertices, indices, nx, nz, x0, z0, dx, dz } = terrain;
@@ -132,7 +144,9 @@ export function createPhysics(h, random = Math.random) {
             hull.push(u, v, w, u, v - 2, w);
           }
           const type = h.height ? surface(h, x0 + (i + 0.5) * dx, z0 + (j + 0.5) * dz) : 'grass';
-          pieces.push(add(type, R.ColliderDesc.convexHull(new Float32Array(hull)), x, y, z));
+          const piece = add(type, R.ColliderDesc.convexHull(new Float32Array(hull)), x, y, z);
+          if (hardSkip) tuneGround(piece);
+          pieces.push(piece);
         }
         tiles.set(tile, pieces);
       }
@@ -151,10 +165,17 @@ export function createPhysics(h, random = Math.random) {
     if (disc) world.removeRigidBody(disc);
     lie = origin;
     flight = launch(h, settings, lie);
+    // Nearby ground tiles can survive a turn change. Leave rocks above ground and walls alone.
+    const skip = !!settings.hardSkip && !flight.putt;
+    if (skip !== hardSkip) {
+      hardSkip = skip;
+      for (const pieces of tiles.values()) pieces.forEach(tuneGround);
+    }
     const { x, y, z } = flight.start;
     disc = world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(x, y, z).setCcdEnabled(true));
     world.createCollider(
       R.ColliderDesc.roundCylinder(0.006, 0.104, 0.005)
+        .setCollisionGroups(settings.forest ? skipFoliage : 0xffffffff)
         .setMass(mass)
         .setRestitution(0.07)
         .setFriction(0.48)
@@ -215,7 +236,7 @@ export function createPhysics(h, random = Math.random) {
           const dx = speed ? v.x / speed : flight.dx;
           const dz = speed ? v.z / speed : flight.dz;
           const offset = (p.x - h.x) * dz - (p.z - h.z) * dx;
-          const edge = MathUtils.smoothstep(Math.abs(offset), 0.1, 0.43);
+          const edge = MathUtils.smoothstep(Math.abs(offset), 0.1, 0.43) * (shot.settings.edgeRisk ?? 1);
           // On tap-ins the disc can enter the sensor high, before its arc descends.
           const height =
             MathUtils.smoothstep(distance(lie, h), 2.5, 4) *
@@ -251,8 +272,26 @@ export function createPhysics(h, random = Math.random) {
       if (!soft) shot.contact = type;
       if (type === 'brush') return;
       hit = true;
-      disc.setAngularDamping(soft ? 6 : 1.5);
-      disc.setLinearDamping(type === 'soil' ? 4 : type === 'creek' ? 12 : soft ? 2.6 : 0.33);
+      let damping = type === 'soil' ? 4 : type === 'creek' ? 12 : soft ? 2.6 : 0.33;
+      // Keep forward momentum between bounces on hard ground.
+      if (hardSkip && type === 'path') damping *= 0.45;
+      if (shot.settings.downhillGrip && (soft || type === 'rock')) {
+        // Sample the grade in the direction of travel, so uphill and level shots stay unchanged.
+        const p = disc.translation();
+        const speed = Math.hypot(v.x, v.z);
+        if (speed > 0.34) {
+          const drop = ground(h, p.x, p.z) - ground(h, p.x + v.x / speed, p.z + v.z / speed);
+          damping += 2.5 * MathUtils.smoothstep(drop, 0.02, 0.18);
+        }
+      }
+      if (!flight.putt && (type === 'grass' || type === 'soil')) {
+        // Preserve rim rotation on banked landings. Flat throws still slide to a stop.
+        disc.setAngularDamping(1.6);
+        disc.setLinearDamping(damping * 0.55);
+      } else {
+        disc.setAngularDamping(soft ? 6 : 1.5);
+        disc.setLinearDamping(damping);
+      }
     });
     const p = disc.translation();
     const point = { ...p, rotation: disc.rotation(), bank: a.bank };

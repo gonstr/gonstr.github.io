@@ -56,8 +56,19 @@
 .local-picker .golfers button:hover:enabled { background: #2c4c41; }
 .golfers strong { font: 30px Georgia, serif; color: var(--accent); }
 .golfers small { margin-bottom: 10px; }
-.golfers span:not(.portrait) { display: flex; justify-content: space-between; gap: 5px; font-size: 13px; }
-.golfers .player-note { margin-top: 8px; opacity: .83; }
+.golfers button > span:not(.portrait, .player-perks) { display: flex; justify-content: space-between; gap: 5px; font-size: 13px; }
+.player-perks {
+  display: grid;
+  gap: 5px;
+  margin-top: 4px;
+  padding: 10px 0 0 14px;
+  border-top: 1px solid #ffffff24;
+  font-size: 13px;
+  line-height: 1.35;
+  color: #e1ebe4;
+}
+.player-perks > span { display: list-item; list-style: disc; }
+.player-perks > span::marker { color: var(--accent); }
 .local-start {
   display: flex;
   align-items: center;

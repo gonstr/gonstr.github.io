@@ -80,46 +80,6 @@
   bottom: max(4%, env(safe-area-inset-bottom));
   text-shadow: 0 1px 5px #0008;
 }
-.throw-reference {
-  position: absolute;
-  bottom: calc(100% + 10px);
-  left: 50%;
-  transform: translateX(-50%);
-  display: flex;
-  align-items: center;
-  padding: 6px 0;
-  border: 1px solid #ffffff30;
-  border-radius: 16px;
-  background: #102922e6;
-  text-align: center;
-}
-.throw-reference > * {
-  width: min(32vw, 108px);
-}
-.throw-reference > div + div {
-  border-left: 1px solid #ffffff30;
-}
-.flight-game footer .throw-reference button {
-  flex-direction: column;
-  width: min(24vw, 84px);
-  gap: 0;
-  padding: 0;
-  border-left: 1px solid #ffffff30;
-  border-radius: 0 12px 12px 0;
-}
-.throw-reference small {
-  font-size: clamp(11px, 3vw, 12px);
-  color: var(--sage);
-}
-.throw-reference small kbd {
-  font-size: 10px;
-  padding: 0 3px;
-}
-.throw-reference strong { font-size: 17px; }
-.throw-reference > div:last-of-type strong { color: #ffda87; }
-@media (min-width: 1420px) {
-  .throw-reference { bottom: 50%; transform: translate(-50%, 50%); }
-}
 .flight-game header button,
 .flight-game footer button {
   pointer-events: auto;
@@ -243,9 +203,9 @@ footer .compact, .hold small {
   .hold small { display: block; font-size: 10px; }
 }
 @media (max-width: 610px) {
-  .style-name, .tilt-name, .bag-key small { display: none; }
+  .style-name, .bag-key small { display: none; }
   footer .compact { display: block; }
-  .tilt .compact { text-align: center; min-width: 26px; }
+  .tilt-name { font-size: 12px; }
   .flight-game footer button { padding-inline: 2px; font-size: 12px; }
   .flight-game footer .bag-key { flex-direction: column; gap: 4px; }
   .bag-key span { min-width: 0; }
@@ -255,7 +215,6 @@ footer .compact, .hold small {
 @media (max-width: 405px) {
   .flight-game footer button { min-width: 10.2vw; font-size: 11px; padding-inline: 1px; }
   .flight-game footer .hold { min-width: 48px; }
-  .tilt .compact { font-size: 11px; min-width: 20px; }
 }
 .course-map {
   position: absolute;
@@ -283,6 +242,31 @@ footer .compact, .hold small {
   transform: translateX(-50%);
   z-index: 2;
 }
+.release-angles {
+  position: absolute;
+  z-index: 2;
+  transform: translateX(-50%);
+  padding: 6px 12px;
+  border-radius: 16px;
+  background: #102922dc;
+  color: var(--sage);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 250ms ease-out;
+}
+.release-angles.visible {
+  opacity: 1;
+  transition: none;
+}
+.release-angles span + span {
+  margin-left: 10px;
+  padding-left: 10px;
+  border-left: 1px solid #ffffff40;
+}
+.release-angles b { color: #fff; }
 .basket-pin {
   transform: translate(-50%, -100%);
   font-size: 11px;
@@ -506,6 +490,12 @@ footer .compact, .hold small {
   font-size: 12px;
   font-variant-numeric: tabular-nums;
   color: var(--sage);
+}
+.discs .disc-range {
+  margin-top: 3px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #ffda87;
 }
 .inventory button[aria-pressed='true'],
 .inventory button[aria-current='true'] {

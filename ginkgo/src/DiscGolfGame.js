@@ -11,6 +11,7 @@ import {
   isPerfect,
   perfectBonus,
   bag,
+  bagRanges,
   holes as starter,
   simulate,
   center,
@@ -28,7 +29,7 @@ import { loadSoloTee, saveFreeTee, saveTee, teeIndex } from './lastTee';
 import { loadBest, recordBest } from './freePlay';
 import { loadPhysics } from './physics';
 import { woodsAudio } from './woodsAudio';
-import { previewPlan, previewPower, smoothAim } from './aim';
+import { previewPlan, smoothAim } from './aim';
 import { createFairway } from './fairway';
 import { localPlayers } from './localGolfers';
 import { startLocal, golferStance, localStance, recordLocal, advanceLocal, takeMulligan, playerCharge, playerTarget } from './localRound';
@@ -481,6 +482,8 @@ function Round({ onMenu, saved, taby, bests, setBests, lineup, online, special =
   }
   const host = useRef(),
     pin = useRef(),
+    angles = useRef(),
+    angleTimer = useRef(),
     engine = useRef(),
     audio = useRef();
   const charge = useRef(null),
@@ -507,6 +510,7 @@ function Round({ onMenu, saved, taby, bests, setBests, lineup, online, special =
   const remote = watching && online.aim;
   const soloGolfer = saved.golfer;
   const golfer = local ? lineup[local.turn] : soloGolfer;
+  const ranges = useMemo(() => bagRanges(golfer), [golfer]);
   const mulliganUsed = useRef(false);
   const [completed, setCompleted] = useState(loadCompleted);
   const [unsaved, setUnsaved] = useState(false);
@@ -650,6 +654,7 @@ function Round({ onMenu, saved, taby, bests, setBests, lineup, online, special =
     if (local && !local.complete && !local.pending) setSettings(localStance(local, lineup, hole));
   }, [local, lineup, hole]);
   function resetAim() {
+    showAngles();
     setSettings(local ? localStance(local, lineup, hole, settings) : golferStance(soloGolfer, hole, lie, settings));
   }
   function recordPending(game) {
@@ -701,7 +706,14 @@ function Round({ onMenu, saved, taby, bests, setBests, lineup, online, special =
     if (which === 'bag') fx(next ? 'open' : 'close');
     setPanel(next);
   }
+  function showAngles() {
+    const label = angles.current;
+    label.classList.add('visible');
+    clearTimeout(angleTimer.current);
+    angleTimer.current = setTimeout(() => label.classList.remove('visible'), 1500);
+  }
   function changeStyle() {
+    if (lean) showAngles();
     if (!putt) update({ style: style === 'RHBH' ? 'RHFH' : 'RHBH' });
   }
   useEffect(() => {
@@ -709,7 +721,7 @@ function Round({ onMenu, saved, taby, bests, setBests, lineup, online, special =
     try {
       engine.current = createFairway(
         host.current,
-        pin.current,
+        { pin: pin.current, angles: angles.current },
         hole,
         (result, bot) => {
           if (special && hole.id === 8 && result.result === 'Chains!') setEnding(true);
@@ -973,17 +985,17 @@ function Round({ onMenu, saved, taby, bests, setBests, lineup, online, special =
       if (reading.current === null) return;
       const value = reading.current;
       reading.current = null;
-      const puttShot = timedPutt(hole, lie, value, golfer?.puttRange);
+      const puttShot = timedPutt(hole, lie, value, golfer?.puttRange, golfer?.effects);
       if (local) puttShot.player = local.turn;
       launch(puttShot);
       return;
     }
-    const meter = { start: performance.now() };
+    const meter = { start: performance.now(), meters: distance(lie, hole) };
     charge.current = meter;
     setPhase('charge');
     const tick = () => {
       if (charge.current !== meter) return;
-      const elapsed = playerCharge(performance.now() - meter.start, golfer);
+      const elapsed = playerCharge(performance.now() - meter.start, golfer, meter.meters);
       const sample = chargePower(elapsed);
       if (sample.late) powerMeter.current?.style.setProperty('--drift', missSeverity(elapsed));
       if (sample.power !== meter.power || sample.late !== meter.late) {
@@ -998,7 +1010,7 @@ function Round({ onMenu, saved, taby, bests, setBests, lineup, online, special =
     if (!charge.current) return;
     const meter = charge.current;
     // Sample at release so a skipped frame cannot award or miss the bonus.
-    const shot = releaseThrow(settings, playerCharge(performance.now() - meter.start, golfer));
+    const shot = releaseThrow(settings, playerCharge(performance.now() - meter.start, golfer, meter.meters));
     charge.current = null;
     cancelAnimationFrame(meter.frame);
     if (isPerfect(shot)) fx('perfect');
@@ -1023,6 +1035,7 @@ function Round({ onMenu, saved, taby, bests, setBests, lineup, online, special =
   }
   function tilt(step) {
     if (putt) return;
+    showAngles();
     setSettings((s) => ({ ...s, lean: clamp(s.lean + step, -35, 35) }));
   }
   useEffect(() => {
@@ -1124,6 +1137,7 @@ function Round({ onMenu, saved, taby, bests, setBests, lineup, online, special =
       }
       if (putt) return;
       if (!ready && phase !== 'charge') return;
+      if (e.code.startsWith('Arrow')) showAngles();
       switch (e.code) {
         case 'KeyA':
           tilt(-1);
@@ -1132,6 +1146,7 @@ function Round({ onMenu, saved, taby, bests, setBests, lineup, online, special =
           tilt(1);
           break;
         case 'KeyS':
+          showAngles();
           update({ lean: 0 });
           break;
         case 'KeyQ':
@@ -1171,6 +1186,7 @@ function Round({ onMenu, saved, taby, bests, setBests, lineup, online, special =
       clearPress();
       cancelAnimationFrame(charge.current?.frame);
       clearInterval(leanTimer.current);
+      clearTimeout(angleTimer.current);
       audio.current?.close();
     },
     [],
@@ -1193,6 +1209,7 @@ function Round({ onMenu, saved, taby, bests, setBests, lineup, online, special =
       y = e.clientY - p.y;
     if (charge.current || (!p.drag && Math.hypot(x, y) < 5)) return;
     p.drag = true;
+    showAngles();
     update({ aim: p.aim + x * 0.18, pitch: clamp(p.pitch - y * 0.1, -18, 32) });
   }
   function leanButton(dir, label) {
@@ -1239,6 +1256,10 @@ function Round({ onMenu, saved, taby, bests, setBests, lineup, online, special =
         onLostPointerCapture={clearPress}
         onPointerCancel={clearPress}
       />
+      <div ref={angles} className="release-angles" hidden={putt || (!ready && !charging)}>
+        <span>Pitch <b>{pitch.toFixed(1)}°</b></span>
+        <span>{angle === 0 ? 'Flat' : angle < 0 ? 'Hyzer' : 'Anhyzer'} <b>{Math.abs(angle)}°</b></span>
+      </div>
       <div
         className="basket-pin"
         ref={pin}
@@ -1431,24 +1452,6 @@ function Round({ onMenu, saved, taby, bests, setBests, lineup, online, special =
           )}
           {!done && !panel && !pending && (
             <footer>
-              {ready && !putt && (
-                <div className="throw-reference" role="group" aria-label="Throw estimate">
-                  {!preview && (
-                    <div>
-                      <small>Carry at {previewPower}%</small>
-                      <strong>≈ {Math.round(shot.travel)} m</strong>
-                    </div>
-                  )}
-                  <div>
-                    <small>Left to basket</small>
-                    <strong>{Math.round(distance(lie, hole))} m</strong>
-                  </div>
-                  <button title="Recenter · Q" aria-keyshortcuts="Q" onClick={resetAim}>
-                    <small>Pitch <kbd>Q</kbd></small>
-                    <strong>{pitch.toFixed(1)}°</strong>
-                  </button>
-                </div>
-              )}
               <div className="hands">
                 {(ready || charging) && (
                   <button
@@ -1512,10 +1515,7 @@ function Round({ onMenu, saved, taby, bests, setBests, lineup, online, special =
                 {!putt && (
                   <div className="tilt">
                     {leanButton(-1, 'A')}
-                    <span className="tilt-name">
-                      {angle === 0 ? 'Flat' : (angle < 0 ? 'Hyzer ' : 'Anhyzer ') + Math.abs(angle) + '°'}
-                    </span>
-                    <span className="compact">{lean}°</span>
+                    <span className="tilt-name">Tilt</span>
                     {leanButton(1, 'D')}
                   </div>
                 )}
@@ -1565,7 +1565,7 @@ function Round({ onMenu, saved, taby, bests, setBests, lineup, online, special =
           {released && perfect && (
             <div className="meter perfect-release released" role="status">
               <strong>Perfect release!</strong>
-              <small>+{settings.perfectBonus ?? perfectBonus}% power</small>
+              <small>+{settings.perfectBonus ?? perfectBonus}% power{settings.forest && ' · Extra glide'}</small>
             </div>
           )}
           {phase === 'landing' && (
@@ -1750,6 +1750,7 @@ function Round({ onMenu, saved, taby, bests, setBests, lineup, online, special =
               </>
             ) : panel === 'bag' ? (
               <>
+                <p>{golfer ? golfer.name + '’s' : 'Your'} estimated carry on level ground, from 75% power to a perfect release</p>
                 <p>Speed &nbsp; / &nbsp; Glide &nbsp; / &nbsp; Turn &nbsp; / &nbsp; Fade</p>
                 <div className="discs">
                   {bag.map((d, i) => (
@@ -1769,6 +1770,7 @@ function Round({ onMenu, saved, taby, bests, setBests, lineup, online, special =
                       <small>{d.type}</small>
                       <strong>{d.name}</strong>
                       <span>{numbers(d)}</span>
+                      <span className="disc-range">{ranges[i].join('–')} m</span>
                     </button>
                   ))}
                 </div>

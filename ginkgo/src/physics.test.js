@@ -1,4 +1,5 @@
 /** @jest-environment node */
+import { golfers } from './localRound';
 import { PlaneGeometry } from 'three';
 import { createPhysics, loadPhysics } from './physics';
 import { puttSweep, puttTarget, timedPutt, aimPutt, defaults, distance, holes, stance, tee, ground } from './course';
@@ -159,6 +160,9 @@ test('a slightly off-centre putt can spit out, while the middle stays safe', () 
   try {
     world.start(aimPutt(empty, lie, 0.3, 0), lie);
     expect(world.advance(13, () => {}).result).toBe('Chain out');
+    const maxi = golfers.find((g) => g.name === 'Maxi');
+    world.start(aimPutt(empty, lie, 0.3, 0, maxi.puttRange, maxi.effects), lie);
+    expect(world.advance(13, () => {}).result).toBe('Chains!');
     world.start(aimPutt(empty, lie, 0.08, 0), lie);
     expect(world.advance(13, () => {}).result).toBe('Chains!');
   } finally {
@@ -194,6 +198,9 @@ test('a low branch triggers relief but an overhead branch leaves the putt unchan
   const shot = stance(h, lie);
   expect(shot.straddle).toBeDefined();
   expect(play(h, shot, lie).shot.result).toBe('Chains!');
+  const through = timedPutt(h, lie, { x: 0, y: 0 }, 18, { forest: true });
+  expect(through.straddle).toBeUndefined();
+  expect(play(h, through, lie).shot.result).toBe('Chains!');
   expect(stance({ ...h, branches: [{ ...branch, y: branch.y + 3 }] }, lie).straddle).toBeUndefined();
 });
 
@@ -236,4 +243,58 @@ test('network playback preserves the flight, sounds and exact landing across bro
   } finally {
     world.dispose();
   }
+});
+
+test('forest throws pass through branches and crowns at full speed but still hit trunks', () => {
+  const settings = { ...defaults, forest: true };
+  const clear = play(empty, settings).shot;
+  const crossing = clear.points.find((p) => p.z >= 4);
+  const branch = { x: -1, z: crossing.z, y: crossing.y, dx: 2, dy: 0, dz: 0 };
+  const tree = { species: 'pine', x: 1, z: 6, radius: 0.25, base: 0, height: 9, crown: 3, canopyBase: 1 };
+  const wood = { ...empty, branches: [branch], trees: [tree] };
+  const world = createPhysics(wood);
+  try {
+    const through = world.record(settings, tee).shot;
+    expect(through.points[60]).toEqual(clear.points[60]);
+    expect(through.contact).toBeUndefined();
+    expect(world.record(defaults, tee).shot.tree).toBeDefined();
+  } finally {
+    world.dispose();
+  }
+  expect(play({ ...empty, trees: [{ ...tree, x: 0 }] }, settings).contacts).toContain('trunk');
+});
+
+function groundTravel(grade, path, effects) {
+  const h = {
+    ...empty, x: 0, z: 150, n: '9',
+    height: (x, z) => grade * Math.max(0, z - 15),
+    district: { lots: [], lamps: [], road: () => path, inYard: () => false, fields: [] },
+  };
+  const terrain = new PlaneGeometry(80, 180, 40, 90);
+  terrain.rotateX(-Math.PI / 2);
+  terrain.translate(0, 0, -80);
+  const p = terrain.attributes.position;
+  for (let i = 0; i < p.count; i++) p.setY(i, h.height(p.getX(i), -p.getZ(i)));
+  try {
+    const { shot } = play(h, { ...defaults, power: 65, ...effects }, tee, (w) => w.terrain(terrain));
+    return distance(shot.points[shot.airCount], shot.end);
+  } finally {
+    terrain.dispose();
+  }
+}
+
+test('David skips farther on hard ground', () => {
+  const [david] = golfers;
+  const level = groundTravel(0, false);
+  expect(Math.abs(groundTravel(0, false, david.effects) - level)).toBeLessThan(0.2);
+  expect(groundTravel(0, true, david.effects)).toBeGreaterThan(groundTravel(0, true));
+});
+
+test('Anna alone rolls less downhill and has normal landings on flat ground', () => {
+  const [, , tom, anna] = golfers;
+  const level = groundTravel(0, false);
+  expect(Math.abs(groundTravel(0, false, anna.effects) - level)).toBeLessThan(0.2);
+  const downhill = groundTravel(-0.1, false);
+  expect(Math.abs(groundTravel(-0.1, false, tom.effects) - downhill)).toBeLessThan(0.2);
+  expect(groundTravel(-0.1, false, anna.effects)).toBeLessThan(downhill);
 });

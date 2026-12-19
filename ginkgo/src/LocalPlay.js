@@ -71,9 +71,13 @@ export function Picker({ onBack, onPlay, course, lobby, solo = false }) {
                 <strong>{g.name}</strong>
                 <small>{g.title}</small>
                 <span>Power <b>{g.power}%</b></span>
-                <span>Meter speed <b>{Math.round(g.meter * 100)}%</b></span>
+                <span title="Time to hit a target power compared with Tom. Higher means a slower meter.">
+                  Consistency <b>{g.consistency}%</b>
+                </span>
                 <span>Putt range <b>{g.puttRange} m</b></span>
-                <span className="player-note">{g.note}</span>
+                <span className="player-perks">
+                  {g.perks.map((perk) => <span key={perk}>{perk}</span>)}
+                </span>
               </button>
             );
           })}

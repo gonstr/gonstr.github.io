@@ -231,7 +231,7 @@ export function createGolfer(scene, group, outfit = 'player') {
   const corner = practice ? V(0.032, -0.098, -0.133) : V(0.03, -0.087, -0.139);
   const smile = new T.QuadraticBezierCurve3(
     V(-corner.x, corner.y, corner.z),
-    practice ? V(0, -0.118, partner || maxi ? -0.134 : -0.142) : V(0, -0.106, -0.14),
+    practice ? V(0, -0.118, -0.134) : V(0, -0.106, -0.14),
     corner,
   );
   const mouth = new T.TubeGeometry(smile, 12, practice ? 0.005 : 0.004, 6);
@@ -264,7 +264,6 @@ export function createGolfer(scene, group, outfit = 'player') {
         ]);
       }
     } else if (!maxi) {
-      part(head, 0x654738, 0, -0.117, -0.037, 0.094, 0.057, 0.098);
       part(head, ink, 0, -0.012, -0.148, 0.047, 0.009, 0.009);
     }
     for (const side of [-1, 1]) {

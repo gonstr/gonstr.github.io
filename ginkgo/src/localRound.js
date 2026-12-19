@@ -4,55 +4,65 @@ export const golfers = [
   {
     name: 'David',
     mulligan: true,
+    effects: { perfectBonus: 10, hardSkip: true },
     model: 'practice',
-    speed: 1.15,
-    power: 120,
+    speed: 1.07,
+    power: 110,
+    consistency: 90,
     puttRange: 18,
     putting: 1,
     color: '#ffc563',
     title: 'The wildcard',
-    note: 'Big hyzers. Fast meter. One free rethrow per round.',
+    perks: ['Free rethrow per round', 'Longer perfect throws', 'Bigger skips on hard ground'],
   },
   {
     name: 'Maxi',
     model: 'maxi',
     speed: 0.93,
     power: 90,
+    consistency: 110,
     puttRange: 21,
     putting: 1.36,
+    effects: { edgeRisk: 0.5 },
     color: '#80cfff',
     title: 'The closer',
-    note: 'Steady release. Extra time on putts up to 21 m.',
+    perks: ['Longer putt range', 'More time on long putts', 'Fewer chain-outs'],
   },
   {
     name: 'Tom',
     extraWindow: 80,
+    approachRange: 40,
     model: 'partner',
     speed: 1,
     power: 100,
+    consistency: 100,
     puttRange: 18,
     putting: 1,
     color: '#cded85',
     title: 'The all-rounder',
-    note: 'A wider perfect release window of 200 ms.',
+    perks: ['Wider perfect window', 'Slower approach meter'],
   },
   {
     name: 'Anna',
-    perfectBonus: 12,
+    effects: { forest: true, downhillGrip: true },
     model: 'player',
-    speed: 0.86,
-    power: 80,
+    speed: 0.9,
+    power: 85,
+    consistency: 100,
     puttRange: 18,
     putting: 1,
-    drift: 0.5,
     color: '#ffad79',
-    title: 'The precision player',
-    note: '+12% power on perfect releases. Half the usual drift on late throws.',
+    title: 'The forest whisperer',
+    perks: ['Fly through branches', 'Extra glide on perfect throws', 'Less downhill roll'],
   },
-].map((golfer) => ({ ...golfer, meter: golfer.power / 100 }));
+].map((golfer) => ({ ...golfer, meter: 100 / golfer.consistency }));
 
 // Hold the full-power reading for the extra time, then resume the usual drift ramp.
-export function playerCharge(ms, golfer) {
+export function playerCharge(ms, golfer, meters = Infinity) {
+  // Stretch only the climb to full power. Keep the perfect and late windows in real time.
+  if (golfer?.approachRange && meters > golfer.puttRange && meters <= golfer.approachRange) {
+    ms = ms < 1800 ? ms / 1.2 : ms - 300;
+  }
   const elapsed = chargeTime(ms, golfer?.meter ?? 1);
   if (!golfer?.extraWindow || elapsed <= 1500) return elapsed;
   return Math.max(1500, elapsed - golfer.extraWindow);
@@ -82,9 +92,9 @@ export function startLocal(lineup) {
 }
 
 export function golferStance(golfer, hole, lie, current) {
-  const plan = stance(hole, lie, current, golfer?.puttRange);
+  const plan = stance(hole, lie, current, golfer?.puttRange, golfer?.effects);
   if (!golfer) return plan;
-  return { ...plan, speedFactor: golfer.speed, drift: golfer.drift, perfectBonus: golfer.perfectBonus };
+  return { ...plan, speedFactor: golfer.speed };
 }
 
 export function localStance(game, lineup, hole, current) {
