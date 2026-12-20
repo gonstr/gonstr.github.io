@@ -4,6 +4,7 @@ import { bag, bagRanges, defaults, holes, isPerfect, launch, releaseThrow, simul
 
 const [david, maxi, tom, anna, kevin] = golfers;
 const hole = holes[0];
+const standardArm = { speed: 1 };
 
 function play(game, lineup, z, disc = 3) {
   const hit = z === undefined;
@@ -85,15 +86,17 @@ test.each([2, 3, 4])('%i local players complete an 18-hole round without duplica
   expect(localTotals(game)).toEqual(lineup.map(() => -36));
 });
 
-test('Base power tracks flat-ground carry relative to Tom', () => {
+test('Base power tracks flat-ground carry relative to the standard arm', () => {
   const flat = { ...hole, z: 400, height: () => 0 };
   const carry = (g) => simulate(flat, { ...defaults, pitch: 14, speedFactor: g.speed }).travel;
+  expect(tom.power).toBe(95);
+  expect(carry(tom) / carry(standardArm)).toBeCloseTo(0.95, 2);
   expect(david.power).toBe(110);
-  expect(carry(david) / carry(tom)).toBeCloseTo(1.1, 1);
+  expect(carry(david) / carry(standardArm)).toBeCloseTo(1.1, 1);
   expect(maxi.power).toBe(90);
   expect(anna.power).toBe(85);
-  expect(carry(maxi) / carry(tom)).toBeCloseTo(0.9, 1);
-  expect(carry(anna) / carry(tom)).toBeCloseTo(0.85, 2);
+  expect(carry(maxi) / carry(standardArm)).toBeCloseTo(0.9, 1);
+  expect(carry(anna) / carry(standardArm)).toBeCloseTo(0.85, 2);
   expect(carry(anna)).toBeLessThan(carry(maxi));
 });
 
@@ -138,7 +141,7 @@ test.each(golfers)('$name has the same stance and perks in solo and multiplayer'
 test('bag ranges reflect each golfer’s launch speed across the full bag', () => {
   // Compare base speed alone. Anna’s perfect glide can close the gap to Maxi.
   const ranges = [anna, maxi, tom, david].map(({ speed }) => bagRanges({ speed }));
-  expect(bagRanges()).toEqual(bagRanges(tom));
+  expect(bagRanges()).toEqual(bagRanges(standardArm));
   for (const player of ranges) {
     expect(player).toHaveLength(bag.length);
     for (const [low, high] of player) {
@@ -154,7 +157,8 @@ test('bag ranges reflect each golfer’s launch speed across the full bag', () =
 
 test('bag ranges include the golfer’s perfect release bonus only at the upper end', () => {
   const aurora = bag.findIndex((disc) => disc.name === 'Aurora');
-  expect(bagRanges(tom)[aurora]).toEqual([90, 135]);
+  expect(bagRanges(standardArm)[aurora]).toEqual([90, 135]);
+  expect(bagRanges(tom)[aurora]).toEqual([85, 130]);
   const [low, high] = bagRanges(anna)[aurora];
   const standard = bagRanges({ speed: anna.speed })[aurora];
   expect(low).toBe(standard[0]);
@@ -197,7 +201,7 @@ test('Kevin has a longer putting range and more time than Maxi', () => {
   expect(playerTarget(kevin, 15, 300).x).toBeLessThan(playerTarget(maxi, 15, 300).x);
   const carry = (g) => simulate({ ...hole, z: 400, height: () => 0 },
     { ...defaults, pitch: 14, speedFactor: g.speed }).travel;
-  expect(carry(kevin) / carry(tom)).toBeCloseTo(1.05, 2);
+  expect(carry(kevin) / carry(standardArm)).toBeCloseTo(1.05, 2);
 });
 
 test('only Kevin’s opening drive can slip, even with perfect timing', () => {
@@ -225,7 +229,7 @@ test('Paul leads the roster in distance, consistency and putting with no slip ri
   }
   const carry = (g) => simulate({ ...hole, z: 400, height: () => 0 },
     { ...defaults, pitch: 14, speedFactor: g.speed }).travel;
-  expect(carry(paul) / carry(tom)).toBeCloseTo(1.2, 2);
+  expect(carry(paul) / carry(standardArm)).toBeCloseTo(1.2, 2);
   const plan = golferStance(paul, hole, tee);
   expect(plan.edgeRisk).toBe(0);
   expect(plan.champLuck).toBe(0.8);
