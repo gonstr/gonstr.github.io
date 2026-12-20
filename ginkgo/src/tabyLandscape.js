@@ -65,27 +65,6 @@ function needles() {
 }
 
 export function woodland(h, instances, paint, rand, noise) {
-  const bark = paint(256, 512, (ctx, w, height) => {
-    ctx.fillStyle = '#bdb4a3';
-    ctx.fillRect(0, 0, w, height);
-    for (let i = 0; i < 2400; i++) {
-      ctx.fillStyle = rand() < 0.5 ? '#36271c60' : '#fff6dc60';
-      ctx.fillRect(w * rand(), height * rand(), rand() * 4 + 1, rand() * 36 + 3);
-    }
-  });
-  const white = paint(256, 512, (ctx, w, height) => {
-    ctx.fillStyle = '#eee9d9';
-    ctx.fillRect(0, 0, w, height);
-    for (let i = 0; i < 340; i++) {
-      ctx.fillStyle = rand() < 0.5 ? '#443a32bd' : '#74685894';
-      ctx.fillRect(w * rand(), height * rand(), rand() * 51, 1 + rand() * 5);
-    }
-  });
-  const wood = new T.MeshLambertMaterial({ map: bark });
-  const trunk = new T.CylinderGeometry(0.25, 1, 1, 10, 5);
-  const fans = [],
-    leaves = [],
-    boughs = [];
   // Crease the exposed bedrock and scatter needles, gravel and small roots
   // along the worn centre of the trail. These details sit below the rim.
   const litter = [];
@@ -112,6 +91,78 @@ export function woodland(h, instances, paint, rand, noise) {
     false,
   );
 
+  if (!h.worldForest) forestMeshes(h, instances, paint, rand, noise);
+  const tree = h.n === '15' && h.trees.find(t => t.gate && Math.abs(t.z - 68) < 0.01);
+  if (tree) {
+    instances(
+      new T.CylinderGeometry(tree.radius, tree.radius, 0.55, 12),
+      new T.MeshLambertMaterial({ color: 0xf06b2d }),
+      [tree],
+      (t, m) => {
+        m.position.set(t.x, t.base + 2.4, -t.z);
+      },
+    );
+  }
+  if (h.island) {
+    instances(
+      new T.CylinderGeometry(0.035, 0.035, 0.56, 6),
+      new T.MeshLambertMaterial({ color: 0xfffceb }),
+      Array.from({ length: 32 }, (_, i) => (i * tau) / 32),
+      (a, m) => {
+        const x = h.x + 10 * Math.cos(a),
+          z = h.z + 10 * Math.sin(a);
+        m.position.set(x, ground(h, x, z) + 0.24, -z);
+      },
+    );
+  }
+}
+
+export function forestFloor(h, rand, grass, blooms) {
+  for (let i = 0; i < 28500; i++) {
+    const z = rand() * (h.z + 50) - 12;
+    const diff = (rand() - 0.5) * (i < 10000 ? 20 : 76);
+    const x = center(h, z) + diff;
+    if (z < 1.4 && z > -3.5 && Math.abs(x) < 1.5) continue;
+    if (h.nextTee && Math.hypot(x - h.nextTee.x, z - h.nextTee.z) < 3.6) continue;
+    const type = surface(h, x, z);
+    if (type !== 'grass' && type !== 'soil') continue;
+    if (h.district.lots.some((l) => l.edge(x, z) < 0.5)) continue;
+    const field = meadow(h, z);
+    if (
+      !field &&
+      Math.abs(diff) < Math.min(width(h, z) * 0.67, 2.5) + Math.sin(z * 0.54 + x * 0.3) * 0.48 &&
+      rand() < 0.98
+    )
+      continue;
+    const green = h.n === '3' && Math.hypot(x - h.x, z - h.z) < 13;
+    const item = { x, y: ground(h, x, z), z, short: green || (field && Math.abs(diff) < width(h, z) * 0.52) };
+    grass.push(item);
+    if (field && rand() < 0.034) blooms.push(item);
+  }
+}
+
+export function forestMeshes(h, instances, paint, rand, noise) {
+  const bark = paint(256, 512, (ctx, w, height) => {
+    ctx.fillStyle = '#bdb4a3';
+    ctx.fillRect(0, 0, w, height);
+    for (let i = 0; i < 2400; i++) {
+      ctx.fillStyle = rand() < 0.5 ? '#36271c60' : '#fff6dc60';
+      ctx.fillRect(w * rand(), height * rand(), rand() * 4 + 1, rand() * 36 + 3);
+    }
+  });
+  const white = paint(256, 512, (ctx, w, height) => {
+    ctx.fillStyle = '#eee9d9';
+    ctx.fillRect(0, 0, w, height);
+    for (let i = 0; i < 340; i++) {
+      ctx.fillStyle = rand() < 0.5 ? '#443a32bd' : '#74685894';
+      ctx.fillRect(w * rand(), height * rand(), rand() * 51, 1 + rand() * 5);
+    }
+  });
+  const wood = new T.MeshLambertMaterial({ map: bark });
+  const trunk = new T.CylinderGeometry(0.25, 1, 1, 10, 5);
+  const fans = [],
+    leaves = [],
+    boughs = [];
   for (const birch of [false, true]) {
     instances(
       birch ? trunk.clone() : trunk,
@@ -129,6 +180,7 @@ export function woodland(h, instances, paint, rand, noise) {
               t.base + t.height * (0.55 + 0.068 * i),
               -t.z + Math.sin(a) * 1.25,
               t.crown * (0.87 - i * 0.062),
+              t.objectId,
             ]);
           }
           return color(0xeae4d4);
@@ -151,6 +203,7 @@ export function woodland(h, instances, paint, rand, noise) {
                 radius,
                 theta,
                 pine,
+                t.objectId,
               ]);
             }
           }
@@ -162,6 +215,7 @@ export function woodland(h, instances, paint, rand, noise) {
             a,
             pine,
             f,
+            t.objectId,
           ]);
         }
         return color(t.species === 'pine' ? 0xa47351 : 0x795d46);
@@ -254,51 +308,4 @@ export function woodland(h, instances, paint, rand, noise) {
     m.scale.setScalar(r);
     m.rotation.y = x;
   });
-  if (h.n === '15') {
-    const tree = h.trees.find((t) => t.gate && t.z === 68);
-    instances(
-      new T.CylinderGeometry(tree.radius, tree.radius, 0.55, 12),
-      new T.MeshLambertMaterial({ color: 0xf06b2d }),
-      [tree],
-      (t, m) => {
-        m.position.set(t.x, t.base + 2.4, -t.z);
-      },
-    );
-  }
-  if (h.island) {
-    instances(
-      new T.CylinderGeometry(0.035, 0.035, 0.56, 6),
-      new T.MeshLambertMaterial({ color: 0xfffceb }),
-      Array.from({ length: 32 }, (_, i) => (i * tau) / 32),
-      (a, m) => {
-        const x = h.x + 10 * Math.cos(a),
-          z = h.z + 10 * Math.sin(a);
-        m.position.set(x, ground(h, x, z) + 0.24, -z);
-      },
-    );
-  }
-}
-
-export function forestFloor(h, rand, grass, blooms) {
-  for (let i = 0; i < 28500; i++) {
-    const z = rand() * (h.z + 50) - 12;
-    const diff = (rand() - 0.5) * (i < 10000 ? 20 : 76);
-    const x = center(h, z) + diff;
-    if (z < 1.4 && z > -3.5 && Math.abs(x) < 1.5) continue;
-    if (h.nextTee && Math.hypot(x - h.nextTee.x, z - h.nextTee.z) < 3.6) continue;
-    const type = surface(h, x, z);
-    if (type !== 'grass' && type !== 'soil') continue;
-    if (h.district.lots.some((l) => l.edge(x, z) < 0.5)) continue;
-    const field = meadow(h, z);
-    if (
-      !field &&
-      Math.abs(diff) < Math.min(width(h, z) * 0.67, 2.5) + Math.sin(z * 0.54 + x * 0.3) * 0.48 &&
-      rand() < 0.98
-    )
-      continue;
-    const green = h.n === '3' && Math.hypot(x - h.x, z - h.z) < 13;
-    const item = { x, y: ground(h, x, z), z, short: green || (field && Math.abs(diff) < width(h, z) * 0.52) };
-    grass.push(item);
-    if (field && rand() < 0.034) blooms.push(item);
-  }
-}
+ }

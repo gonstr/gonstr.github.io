@@ -3,7 +3,11 @@ import { holes, bag, distance } from '../src/course';
 import { tabyTargets } from '../src/taby';
 import { golfers, startLocal, recordLocal, takeMulligan, advanceLocal } from '../src/localRound';
 
-const courses = { homeward: holes, taby: tabyTargets() };
+import { courseTargets } from '../src/courseFrames';
+import homeward from '../src/courseEdits/homeward.json';
+import taby from '../src/courseEdits/taby.json';
+
+const courses = { homeward: courseTargets(holes,homeward), taby: courseTargets(tabyTargets(true),taby) };
 const day = 86400000;
 const finite = (v, limit = 2000) => Number.isFinite(v) && Math.abs(v) <= limit;
 const position = (p) => p && finite(p.x) && finite(p.z);

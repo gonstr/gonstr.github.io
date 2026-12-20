@@ -309,6 +309,7 @@ function SecretSpore({ game = false, onClick }) {
   );
 }
 
+const Editor = process.env.NODE_ENV === 'development' ? lazy(() => import('./CourseEditor')) : null;
 const GUIDE_HASH = '#flight';
 const GAME_HASH = '#discgolf';
 
@@ -324,6 +325,9 @@ function App() {
     }
   }, [game, leaf, path]);
 
+  if (Editor && path === '/editor' && ['localhost','127.0.0.1','[::1]'].includes(window.location.hostname)) {
+    return <Suspense fallback={null}><Editor /></Suspense>;
+  }
   if (leaf) return <Ginkgo />;
   if (game) return (
     <Suspense fallback={<main className="landing">Loading disc golf…</main>}>

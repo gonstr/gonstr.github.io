@@ -387,15 +387,10 @@ function terrain(h, grid, frame = h) {
   const heading = Math.atan2(c - a, b - d) - 0.04585 - Math.atan2(frame.x, frame.z);
   const cos = Math.cos(heading),
     sin = Math.sin(heading);
+  h.frame = { col, row, heading, x: frame.x, z: frame.z, map: frame.map };
   function height(x, z) {
-    const u = clamp(col + cos * (x - frame.x / 2) + sin * (z - frame.z / 2), 0, 998.99);
-    const v = clamp(row + sin * (x - frame.x / 2) - cos * (z - frame.z / 2), 0, 698.99);
-    const i = Math.floor(u),
-      j = Math.floor(v),
-      k = j * 1000 + i;
-    const a = grid[k] + (grid[k + 1] - grid[k]) * (u - i);
-    const b = grid[k + 1000] + (grid[k + 1001] - grid[k + 1000]) * (u - i);
-    return (a + (b - a) * (v - j)) * 0.01;
+    return gridHeight(grid, col + cos * (x - frame.x / 2) + sin * (z - frame.z / 2),
+      row + sin * (x - frame.x / 2) - cos * (z - frame.z / 2));
   }
   const base = height(0, 0),
     end = height(h.x, h.z) - base;
@@ -408,12 +403,21 @@ function terrain(h, grid, frame = h) {
   neighbourhood(h, frame, heading);
 }
 
+export function gridHeight(grid, east, south) {
+  const u = clamp(east, 0, 998.99), v = clamp(south, 0, 698.99);
+  const i = Math.floor(u), j = Math.floor(v), k = j * 1000 + i;
+  const a = grid[k] + (grid[k + 1] - grid[k]) * (u - i);
+  const b = grid[k + 1000] + (grid[k + 1001] - grid[k + 1000]) * (u - i);
+  return (a + (b - a) * (v - j)) * 0.01;
+}
+
 export function meadow(h, z) {
   if (h.n === '9') return true;
   if (h.n.startsWith('8')) return z > 31;
   return ['14', '15', '17'].includes(h.n) && z > -3;
 }
 export function surface(h, x, z) {
+  if (h.bedrock?.(x, z)) return 'rock';
   const offset = x - center(h, z);
   if (h.creek && Math.abs(z - h.creek[0] * x - h.creek[1]) / Math.hypot(1, h.creek[0]) < 0.85) return 'creek';
   if (h.district.road(x, z) || h.district.inYard(x, z)) return 'path';
@@ -553,11 +557,11 @@ function fitLayout(h) {
   h.z = h.layoutZ;
 }
 
-export function tabyTargets() {
+export function tabyTargets(withLayout = false) {
   return layouts.slice(0, 18).map((spec) => {
     const h = { ...spec };
     fitLayout(h);
-    return { x: h.x, z: h.z, par: h.par || 3 };
+    return withLayout ? { ...h, par: h.par || 3 } : { x: h.x, z: h.z, par: h.par || 3 };
   });
 }
 

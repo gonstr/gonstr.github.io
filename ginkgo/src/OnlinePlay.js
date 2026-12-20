@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { golfers } from './localRound';
 import { Picker } from './LocalPlay';
-import { buildTaby } from './taby';
+import { makeAtlas, playCourse } from './courseMap';
 import terrain from './taby.bin';
 import './OnlinePlay.css';
 
@@ -117,7 +117,7 @@ function Room({ request, Round, leave, bests, setBests }) {
     if (course !== 'taby') return;
     const abort = new AbortController();
     fetch(terrain, { signal: abort.signal }).then((r) => r.arrayBuffer()).then((buffer) => {
-      if (!abort.signal.aborted) setTaby(buildTaby(new Uint16Array(buffer)).slice(0, 18));
+      if (!abort.signal.aborted) setTaby(playCourse(makeAtlas('taby', new Uint16Array(buffer))).slice(0, 18));
     }).catch(() => { if (!abort.signal.aborted) setError('Could not load Täby. Refresh to retry.'); });
     return () => abort.abort();
   }, [course]);

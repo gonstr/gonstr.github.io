@@ -34,6 +34,7 @@ export function contour(samples, progress) {
   );
 }
 export function center(h, z) {
+  if (h.route) return h.route(z);
   return contour(h.line, z / h.layoutZ);
 }
 export function width(h, z) {
@@ -45,6 +46,7 @@ export function width(h, z) {
   return h.width + extra + 2 * Math.cos(z * 0.081 + h.id) + 3 * Math.cos(z * 0.035);
 }
 export function ground(h, x, z) {
+  if (h.editedGround) return h.editedGround(x, z);
   if (h.height) return h.height(x, z);
   const edge = Math.max(0, Math.abs(x - center(h, z)) - width(h, z) + 2);
   // Keep a level tee and a landing shelf around the basket. The elevation

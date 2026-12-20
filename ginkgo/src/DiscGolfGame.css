@@ -972,3 +972,5 @@ footer .compact, .hold small {
 .round-menu .resume kbd {
   border-color: #122c2555;
 }
+
+.course-overview { display:block; width:100%; height:clamp(145px,30vh,320px); background:#143d32; border-radius:14px; margin:12px 0; }

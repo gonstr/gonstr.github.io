@@ -1,5 +1,6 @@
+import { alpineScatter, noise } from './alpineScatter';
 import { districtScene } from './erikslundScene';
-import { floorColor, forestFloor, woodland } from './tabyLandscape';
+import { floorColor, forestFloor, forestMeshes, woodland } from './tabyLandscape';
 import * as T from 'three';
 import { center, ground, width, randomStream, clamp } from './course';
 
@@ -13,21 +14,6 @@ function paint(w, h, draw) {
   tex.colorSpace = T.SRGBColorSpace;
   tex.anisotropy = 4;
   return tex;
-}
-
-function noise(x, z) {
-  const a = Math.floor(x),
-    b = Math.floor(z);
-  const hash = (i, j) => {
-    const k = Math.sin(i * 127.1 + j * 311.7) * 43758.545;
-    return k - Math.floor(k);
-  };
-  const s = (t) => t * t * (3 - 2 * t);
-  return T.MathUtils.lerp(
-    T.MathUtils.lerp(hash(a, b), hash(a + 1, b), s(x - a)),
-    T.MathUtils.lerp(hash(a, b + 1), hash(a + 1, b + 1), s(x - a)),
-    s(z - b),
-  );
 }
 
 export function groundMesh(h) {
@@ -82,6 +68,7 @@ function terrain(scene, h, rand, physics) {
       const trail = 1 - clamp((d - 1.65 + noise(x / 6, z / 7) * 2) / 2, 0, 1);
       color.lerp(new T.Color(0xb99b72), trail * (0.5 + 0.45 * noise(x / 4, z / 6)));
     }
+    if (h.bedrock?.(x, z)) color.set(0x85817b).multiplyScalar(0.62 + mix);
     colors.push(...color.toArray());
   }
   mesh.setAttribute('color', new T.Float32BufferAttribute(colors, 3));
@@ -89,7 +76,7 @@ function terrain(scene, h, rand, physics) {
   const land = new T.Mesh(mesh, new T.MeshStandardMaterial({ map: turf, vertexColors: true, roughness: 1 }));
   land.receiveShadow = true;
   scene.add(land);
-  physics.terrain(mesh);
+  physics?.terrain(mesh);
 
   if (h.height) return;
   // Fractal alpine skyline, with exposed stone and snow accumulating on high slopes.
@@ -123,7 +110,7 @@ function terrain(scene, h, rand, physics) {
   );
 }
 
-export function landscape(scene, h, physics, sightline) {
+export function landscape(scene, h, physics, sightline, track) {
   const rand = randomStream(1678 + h.id);
   terrain(scene, h, rand, physics);
   const dummy = new T.Object3D();
@@ -139,6 +126,7 @@ export function landscape(scene, h, physics, sightline) {
     });
     batch.receiveShadow = true;
     batch.castShadow = shadow;
+    track?.instances(batch, items);
     scene.add(batch);
     return batch;
   }
@@ -159,12 +147,12 @@ export function landscape(scene, h, physics, sightline) {
     forestFloor(h, rand, grass, blooms);
     districtScene(scene, h, instances, paint);
   } else {
-    alpineForest(h, physics, rand, instances, grass, blooms);
+    alpineForest(h, physics, rand, instances, grass, blooms, track);
   }
   return undergrowth(scene, h, rand, instances, grass, blooms);
 }
 
-function alpineForest(h, physics, rand, instances, grass, blooms) {
+function alpineForest(h, physics, rand, instances, grass, blooms, track) {
   // Tapered trunks with fluted roots. All trees share the same sculpted mesh.
   const bark = paint(256, 512, (ctx, w, h) => {
     ctx.fillStyle = '#95876b';
@@ -201,14 +189,14 @@ function alpineForest(h, physics, rand, instances, grass, blooms) {
   const up = new T.Vector3(0, 1, 0);
   const forks = [],
     crowns = [];
-  for (const t of h.trees) crowns.push([t.x, t.base + t.height * 0.8, -t.z, t.crown * 0.83]);
+  for (const t of h.trees) crowns.push([t.x, t.base + t.height * 0.8, -t.z, t.crown * 0.83, t.objectId]);
   for (const b of h.branches) {
     const start = new T.Vector3(b.x, b.y, -b.z),
       end = start.clone().add(new T.Vector3(b.dx, b.dy, -b.dz));
     const elbow = start.clone().lerp(end, 0.59);
     elbow.y -= b.dy * 0.18;
-    forks.push([start, elbow, b.radius * 1.18], [elbow, end, b.radius * 0.72]);
-    crowns.push([end.x, end.y, end.z, 1.45 + Math.abs(b.dy) * 0.41]);
+    forks.push([start, elbow, b.radius * 1.18, b.objectId], [elbow, end, b.radius * 0.72, b.objectId]);
+    crowns.push([end.x, end.y, end.z, 1.45 + Math.abs(b.dy) * 0.41, b.objectId]);
   }
   instances(new T.CylinderGeometry(0.59, 1.15, 1, 8), wood, forks, ([a, b, r], m) => {
     const dir = b.clone().sub(a);
@@ -261,7 +249,7 @@ function alpineForest(h, physics, rand, instances, grass, blooms) {
   const spray = new T.PlaneGeometry(1, 1);
   for (let i = 0; i < 4; i++) spray.attributes.normal.setXYZ(i, 0, 1, 0);
   const edgeLeaves = crowns.flatMap((_, i) => Array(27).fill(i));
-  instances(
+  const edges = instances(
     spray,
     new T.MeshLambertMaterial({ map: sprig, alphaTest: 0.42, side: T.DoubleSide }),
     edgeLeaves,
@@ -280,6 +268,7 @@ function alpineForest(h, physics, rand, instances, grass, blooms) {
     },
     false,
   );
+  track?.edges(edges, edgeLeaves, crowns);
   // Mottled leaf edges track the canopy color instead of flat dark outlines.
   const shrubs = h.trees.filter((t, i) => i % 6 === 0);
   instances(
@@ -288,7 +277,7 @@ function alpineForest(h, physics, rand, instances, grass, blooms) {
     shrubs.flatMap((t) => [t, t, t, t, t]),
     (t, m, i) => {
       const x = t.x - Math.sign(t.x - center(h, t.z)) * 1.4;
-      if (i % 5 === 0) physics.shrub(x, t.base + 0.5, t.z, 1);
+      if (i % 5 === 0) physics?.shrub(x, t.base + 0.5, t.z, 1);
       m.position.set(
         x + 0.6 * Math.cos(i * 2.4),
         t.base + 0.35 + 0.14 * (i % 4),
@@ -299,30 +288,7 @@ function alpineForest(h, physics, rand, instances, grass, blooms) {
     },
   );
   const clearing = (x, z) => h.id === 8 && Math.hypot(x - h.x - 12, z - h.z - 9.5) < 4.8;
-  const stones = [];
-  for (let i = 0; i < 24000; i++) {
-    const z = rand() * (h.z + 42) - 17;
-    const off = (rand() - 0.5) * 43;
-    const x = center(h, z) + off;
-    const margin = Math.abs(off) - width(h, z);
-    if (margin < -5 + noise(x / 4, z / 4) * 3) continue;
-    const y = ground(h, x, z);
-    const item = { x, y, z };
-    if (margin > 1 && rand() < 0.028) stones.push(item);
-    else if (rand() < 0.052) blooms.push(item);
-    if (clearing(x, z)) item.short = true;
-    grass.push(item);
-  }
-  // Thin the fairway without changing flower locations or the seed for rocks.
-  for (let i = 0; i < 26000; i++) {
-    const z = (i < 7400 ? rand() * 25 : rand() * (h.z + 18)) - 6;
-    const off = (rand() - 0.5) * 27;
-    const x = center(h, z) + off;
-    if (Math.abs(x) < 1.27 && z < 1.2 && z > -3.4) continue;
-    const item = { x, y: ground(h, x, z), z, short: true };
-    if (i % 2 === 0 || z > h.z) grass.push(item);
-    if (rand() < 0.027 && Math.abs(off) > 2) blooms.push(item);
-  }
+  const stones = alpineScatter(h, grass, blooms);
   const stone = new T.IcosahedronGeometry(1, 2);
   const points = stone.attributes.position;
   for (let i = 0; i < points.count; i++) {
@@ -334,12 +300,11 @@ function alpineForest(h, physics, rand, instances, grass, blooms) {
   instances(
     stone,
     new T.MeshStandardMaterial(),
-    stones.filter((s) => !clearing(s.x, s.z)),
-    ({ x, y, z }, m) => {
-      const r = 0.24 + rand() * 1.25;
-      m.position.set(x, y - 0.1, -z);
+    h.stones || stones,
+    ({ x, y, z, r }, m) => {
+      m.position.set(x, y, -z);
       m.scale.set(r, 0.7 * r, 0.84 * r);
-      physics.stone(x, y - 0.1, z, r);
+      if (!h.stones) physics?.stone(x, y, z, r);
       m.rotation.y = x;
       return new T.Color(0x8d8c84).multiplyScalar(0.52 + rand() * 0.65);
     },
@@ -517,5 +482,52 @@ function undergrowth(scene, h, rand, instances, grass, blooms) {
     }
     centers.needsUpdate = true;
     wind.value = time;
+  };
+}
+
+// Split once by the centre of each object, keeping all parts of a tree together.
+// Three.js frustum culls individual batches. Inactive cells cost no draw calls.
+export function courseForest(forest, sightline) {
+  const root = new T.Group(), cells = new Map();
+  const dummy = new T.Object3D();
+  forestMeshes(forest, (geo, material, items, place, shadow = true) => {
+    material.clippingPlanes = [sightline];
+    const buckets = new Map();
+    items.forEach((item,i) => {
+      dummy.rotation.set(0,0,0);
+      dummy.scale.setScalar(1);
+      const color = place(item,dummy,i);
+      dummy.updateMatrix();
+      const key = Math.floor(dummy.position.x / 48) + 100 * Math.floor(dummy.position.z / 48);
+      if (!buckets.has(key)) buckets.set(key,[]);
+      buckets.get(key).push([dummy.matrix.clone(),color]);
+    });
+    for (const [key,entries] of buckets) {
+      if (!cells.has(key)) {
+        const node = new T.Group();
+        cells.set(key,node);
+        root.add(node);
+      }
+      const mesh = new T.InstancedMesh(geo,material,entries.length);
+      mesh.castShadow = shadow;
+      mesh.receiveShadow = true;
+      entries.forEach(([matrix,color],i) => {
+        mesh.setMatrixAt(i,matrix);
+        if (color) mesh.setColorAt(i,color);
+      });
+      cells.get(key).add(mesh);
+    }
+  }, paint, randomStream(4417), noise);
+  return {
+    root,
+    focus(h) {
+      const { angle } = h.frame;
+      const offset = h.frame.local(0,0);
+      root.rotation.y = angle;
+      root.position.set(offset.x,-h.originHeight,-offset.z);
+      for (const [key,cell] of cells) {
+        cell.visible = h.treeCells.has(key);
+      }
+    },
   };
 }

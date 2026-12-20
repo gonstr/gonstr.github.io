@@ -30,12 +30,12 @@ import { loadBest, recordBest } from './freePlay';
 import { loadPhysics } from './physics';
 import { woodsAudio } from './woodsAudio';
 import { previewPlan, smoothAim } from './aim';
-import { createFairway } from './fairway';
+import { createFairway, disposeCourse } from './fairway';
 import { localPlayers } from './localGolfers';
 import { startLocal, golferStance, localStance, recordLocal, advanceLocal, takeMulligan, playerCharge, playerTarget } from './localRound';
 import { Picker, LocalStatus, LocalScores, Score } from './LocalPlay';
 import terrainUrl from './taby.bin';
-import { buildTaby } from './taby';
+import { makeAtlas, playCourse } from './courseMap';
 import './DiscGolfGame.css';
 import './LocalPlay.css';
 import OnlinePlay, { onlineEnabled, invitationCode } from './OnlinePlay';
@@ -143,8 +143,14 @@ function MapView({ hole, shot, show, lie, previous, aim }) {
           fill="#99b462"
           paintOrder="stroke"
         />
-        {hole.keyTrees?.map(({ x, z }) => (
-          <circle key={z} cx={x} cy={-z} r="1.55" fill="#224632" />
+        {hole.markers?.map(({id,pad,target}) => (
+          <g key={id} opacity="0.85">
+            {id !== '8A' && <rect x={pad.x-2} y={-pad.z-2} width="4" height="4" fill="white" />}
+            {id !== hole.frame.id && <circle cx={target.x} cy={-target.z} r="2.4" fill="#ffda52" />}
+          </g>
+        ))}
+        {hole.keyTrees?.map(({ x, z, objectId }) => (
+          <circle key={objectId || z} cx={x} cy={-z} r="1.55" fill="#224632" />
         ))}
         {hole.island && (
           <circle cx={hole.x} cy={-hole.z} r="10" stroke="white" strokeDasharray="2 1" fill="none" />
@@ -341,7 +347,7 @@ export default function DiscGolfGame({ onClose, special = false }) {
       })
       .then((buffer) => {
         if (controller.signal.aborted) return;
-        const course = buildTaby(new Uint16Array(buffer));
+        const course = playCourse(makeAtlas('taby', new Uint16Array(buffer)));
         const records = Object.fromEntries(course.map((h) => [h.name, loadBest(h.name)]));
         setBests((old) => ({ ...old, ...records }));
         setTaby(course);
@@ -473,7 +479,12 @@ function RoundMenu({ online, hole, onResume, onLeave }) {
   );
 }
 
-function Round({ onMenu, saved, taby, bests, setBests, lineup, online, special = false }) {
+export function Round({ onMenu, saved, taby, bests, setBests, lineup, online, special = false, previewHoles }) {
+  const course = useRef({});
+  useEffect(() => {
+    const resource = course.current;
+    return () => disposeCourse(resource);
+  }, []);
   const [panel, setPanel] = useState('');
   const [menuOpen, setMenuOpen] = useState(false);
   function openMenu() {
@@ -501,7 +512,8 @@ function Round({ onMenu, saved, taby, bests, setBests, lineup, online, special =
   const freePlay = mode !== 'challenge';
   const inTaby = mode === 'taby';
   const story = special && inTaby;
-  const holes = inTaby ? taby : starter;
+  const holes = useMemo(() => previewHoles || (inTaby ? taby : playCourse(makeAtlas('homeward'))),
+    [previewHoles, inTaby, taby]);
   const [sharedPC, setLocal] = useState(() => !online && lineup && startLocal(lineup));
   const local = online?.room.game || sharedPC;
   const watching = !!online && online.seat !== local.turn;
@@ -569,7 +581,7 @@ function Round({ onMenu, saved, taby, bests, setBests, lineup, online, special =
   const opens = partner?.opens;
   const flower = partner?.flower;
   useEffect(() => {
-    if (lineup) return;
+    if (lineup || previewHoles) return;
     if (!special) return saveFreeTee(mode, hole);
     saveTee(
       mode,
@@ -578,7 +590,7 @@ function Round({ onMenu, saved, taby, bests, setBests, lineup, online, special =
         ? { opens, flower, scores: card.scores, rethrowHole: match === david ? rethrowHole : undefined }
         : undefined,
     );
-  }, [mode, hole, opens, flower, card, match, rethrowHole, lineup, special]);
+  }, [mode, hole, opens, flower, card, match, rethrowHole, lineup, special, previewHoles]);
   const computer = !!partner?.turn;
   const otherLie = partner?.last?.end || tee;
   const last = history.at(-1);
@@ -619,13 +631,13 @@ function Round({ onMenu, saved, taby, bests, setBests, lineup, online, special =
   const finished = freePlay ? done : passed;
   const best = bests[hole.name];
   useEffect(() => {
-    if (lineup || !freePlay || !over) return;
+    if (previewHoles || lineup || !freePlay || !over) return;
     const record = recordBest(hole.name, throws, best);
     setBestUnsaved(record.unsaved);
     if (record.best !== best) {
       setBests((scores) => ({ ...scores, [hole.name]: record.best }));
     }
-  }, [freePlay, over, hole.name, number, throws, best, setBests, lineup]);
+  }, [freePlay, over, hole.name, number, throws, best, setBests, lineup, previewHoles]);
   const step = steps[count];
   // Show credit at impact, while the landing notice is still on screen.
   const earned = phase === 'landing' && matches(step, landed);
@@ -710,7 +722,7 @@ function Round({ onMenu, saved, taby, bests, setBests, lineup, online, special =
     try {
       engine.current = createFairway(
         host.current,
-        { pin: pin.current, angles: angles.current },
+        { pin: pin.current, angles: angles.current, course: course.current },
         hole,
         (result, bot) => {
           if (special && hole.id === 8 && result.result === 'Chains!') setEnding(true);
@@ -1704,7 +1716,13 @@ function Round({ onMenu, saved, taby, bests, setBests, lineup, online, special =
               </button>
             </div>
             {panel === 'scorecard' ? (
-              local ? <LocalScores game={local} lineup={lineup} par={hole.par} /> : <Scorecard card={card} current={hole} />
+              <>
+                {local ? <LocalScores game={local} lineup={lineup} par={hole.par} /> : <Scorecard card={card} current={hole} />}
+                <details>
+                  <summary>Course map</summary>
+                  <CourseOverview hole={hole} />
+                </details>
+              </>
             ) : panel === 'challenges' ? (
               <>
                 <div className="lesson">
@@ -1775,6 +1793,7 @@ function Round({ onMenu, saved, taby, bests, setBests, lineup, online, special =
                       : completed + ' / ' + holes.length + ' holes completed'}
                   </p>
                 )}
+                <CourseOverview hole={hole} />
                 <div className="holes">
                   {holes.map((h, i) => (
                     <button
@@ -1816,4 +1835,32 @@ function Round({ onMenu, saved, taby, bests, setBests, lineup, online, special =
 }
 function numbers(d) {
   return [d.speed, d.glide, d.turn, d.fade].join(' / ');
+}
+
+function CourseOverview({hole}) {
+  const paths = hole.courseMap;
+  if (!paths) return null;
+  const points = paths.flatMap(p => p.line);
+  const x = points.map(p => p.x), y = points.map(p => p.y);
+  const left = Math.min(...x), top = Math.min(...y);
+  const w = Math.max(...x) - left, h = Math.max(...y) - top;
+  const r = Math.max(w,h) / 42;
+  return (
+    <svg className="course-overview" role="img" aria-label="Course layout with all tees and baskets"
+      viewBox={[left-r*2,top-r*2,w+4*r,h+4*r].join(' ')}>
+      {paths.map(p => (
+        <g key={p.id}>
+          <polyline points={p.line.map(t => t.x+','+t.y).join(' ')} strokeWidth={r*0.56}
+            stroke={hole.frame.id === p.id ? '#f2b44d' : '#689e7c'} fill="none" />
+          <circle cx={p.basket.x} cy={p.basket.y} r={r*0.44} fill="#ffce6b" />
+        </g>
+      ))}
+      {paths.filter(p => p.id !== '8A').map(p => (
+        <g key={p.id} transform={'translate('+p.tee.x+','+p.tee.y+')'}>
+          <circle r={r} fill="#18332d" stroke="white" strokeWidth={r/10}/>
+          <text textAnchor="middle" fill="white" y={r*0.42} fontSize={r*1.2}>{p.id.replace('B','')}</text>
+        </g>
+      ))}
+    </svg>
+  );
 }

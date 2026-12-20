@@ -33,7 +33,40 @@ export function createPhysics(h, random = Math.random) {
   const events = new R.EventQueue(true),
     surfaces = new Map(),
     treeIds = new Map();
+  // Cache descriptions, not live Rapier colliders, for distant scenery. A
+  // one-cell margin exceeds the largest tree crown, branch or editable rock.
+  const sectors = new Map(), active = new Map();
+  let indexing = false, lastSector;
+  const sector = (x,z) => x + 65536*z;
+  function streamScenery(p) {
+    if (!sectors.size) return;
+    const x = Math.floor(p.x/16), z = Math.floor(p.z/16);
+    if (lastSector === sector(x,z)) return;
+    lastSector = sector(x,z);
+    const keep = new Set();
+    for (let i=x-1;i<=x+1;i++) for(let j=z-1;j<=z+1;j++){
+      const id=sector(i,j);
+      const list=sectors.get(id);
+      if (!list) continue;
+      keep.add(id);
+      if (!active.has(id)) active.set(id, list.map(args=>add(...args)));
+    }
+    for (const [id,pieces] of active) if (!keep.has(id)) {
+      for(const c of pieces) {
+        surfaces.delete(c.handle);
+        treeIds.delete(c.handle);
+        world.removeCollider(c,false);
+      }
+      active.delete(id);
+    }
+  }
   function add(type, shape, x, y, z, tree) {
+    if (indexing) {
+      const id=sector(Math.floor(x/16),Math.floor(z/16));
+      if(!sectors.has(id)) sectors.set(id,[]);
+      sectors.get(id).push([type,shape,x,y,z,tree]);
+      return;
+    }
     const [friction, bounce] = materials[type];
     const c = world.createCollider(
       shape
@@ -57,6 +90,7 @@ export function createPhysics(h, random = Math.random) {
     for (const { x, y, z } of h.district.lamps)
       add('metal', R.ColliderDesc.cylinder(2.65, 0.06), x, y + 2.35, z);
   }
+  indexing = !!h.courseMap;
   for (const t of h.trees) {
     const height = t.height * (t.broad ? 0.65 : 0.83);
     if (t.species) {
@@ -94,9 +128,20 @@ export function createPhysics(h, random = Math.random) {
       b,
     );
   }
-  for (const { x, y, z, r } of h.stones || []) add('rock', R.ColliderDesc.ball(r), x, y, z);
+  for (const { x, y, z, r } of h.stones || []) {
+    if (h.height) add('rock', R.ColliderDesc.ball(r), x, y, z);
+    else add('rock', R.ColliderDesc.ball(r * 0.82), x, y - 0.16 * r, z);
+  }
+  for (const {id,target,showTarget} of h.markers || []) {
+    if (id === h.frame.id || !showTarget) continue;
+    const y = ground(h,target.x,target.z);
+    add('metal', R.ColliderDesc.cylinder(1,0.045),target.x,y+1,target.z);
+    add('metal', R.ColliderDesc.cylinder(0.09,0.48),target.x,y+1.69,target.z);
+    add('metal', R.ColliderDesc.cylinder(0.09,0.45),target.x,y+0.73,target.z);
+  }
   for (const { x, y, z, r } of h.brush || [])
     add('brush', R.ColliderDesc.ball(r).setSensor(true), x, y + 0.36 * r, z);
+  indexing = false;
   const y = ground(h, h.x, h.z);
   add('metal', R.ColliderDesc.cylinder(0.31, 0.045), h.x, y + 0.31, h.z);
   add('metal', R.ColliderDesc.cylinder(0.09, 0.48), h.x, y + 1.69, h.z);
@@ -143,7 +188,8 @@ export function createPhysics(h, random = Math.random) {
               w = -vertices[offset + 2] - z;
             hull.push(u, v, w, u, v - 2, w);
           }
-          const type = h.height ? surface(h, x0 + (i + 0.5) * dx, z0 + (j + 0.5) * dz) : 'grass';
+          const mx = x0 + (i + 0.5) * dx, mz = z0 + (j + 0.5) * dz;
+          const type = h.height ? surface(h,mx,mz) : h.bedrock?.(mx,mz) ? 'rock' : 'grass';
           const piece = add(type, R.ColliderDesc.convexHull(new Float32Array(hull)), x, y, z);
           if (hardSkip) tuneGround(piece);
           pieces.push(piece);
@@ -212,7 +258,9 @@ export function createPhysics(h, random = Math.random) {
     }
     if (brush)
       disc.applyImpulse({ x: -v.x * 0.04 * mass, y: -v.y * 0.02 * mass, z: -v.z * 0.04 * mass }, true);
-    updateTiles(disc.translation());
+    const position = disc.translation();
+    streamScenery(position);
+    updateTiles(position);
     world.step(events);
     step++;
     events.drainCollisionEvents((one, two, enter) => {

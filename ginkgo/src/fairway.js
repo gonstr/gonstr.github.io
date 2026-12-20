@@ -9,7 +9,7 @@ import { bag, ground, launch, stanceHeight } from './course';
 import { spinDirection } from './flightPath';
 
 import { homeward as storyEnding } from './homeward';
-import { landscape } from './landscape';
+import { landscape, courseForest } from './landscape';
 import { createGolfer, RELEASE } from './golfer';
 const pi = Math.PI;
 const vec = (x, y, z) => new T.Vector3(x, y, z);
@@ -36,26 +36,41 @@ function aimMarkerTexture() {
   return texture;
 }
 
-export function createFairway(host, { pin, angles }, hole, finish, onSettled, players, model) {
-  if (!onSettled || players) return renderFairway(host, pin, hole, finish, { players, model, angles });
+export function disposeGroup(root) {
+  root.traverse(m => {
+    m.skeleton?.dispose();
+    m.geometry?.dispose();
+    m.material?.map?.dispose();
+    m.material?.dispose();
+    if (m.isInstancedMesh) m.dispose();
+  });
+  root.clear();
+}
+
+export function disposeCourse(course) {
+  if (course.forest) disposeGroup(course.forest.root);
+  if (course.renderer) {
+    course.renderer.dispose();
+    course.renderer.forceContextLoss();
+    course.renderer.domElement.remove();
+  }
+  course.renderer = course.forest = course.scene = null;
+}
+
+export function createFairway(host, { pin, angles, course }, hole, finish, onSettled, players, model) {
+  if (!onSettled || players) return renderFairway(host, pin, hole, finish, { players, model, angles, course });
   return renderFairway(host, pin, hole, finish, {
     onSettled,
     angles,
+    course,
     together: storyPair,
     practice: storyPractice,
     homeward: storyEnding,
   });
 }
 
-export function renderFairway(host, pin, hole, finish, options) {
-  const { onSettled, together, practice, homeward, players, angles } = options;
-  const renderer = new T.WebGLRenderer({ antialias: true });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.7));
-  renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = T.PCFSoftShadowMap;
-  host.appendChild(renderer.domElement);
-  const scene = new T.Scene();
-  const camera = new T.PerspectiveCamera(48, 1, 0.05, 920);
+// Gameplay and the local editor share lighting, terrain, and course furniture.
+export function buildScenery(scene, camera, renderer, hole, course, physics, homeward, track) {
   scene.fog = new T.FogExp2([0x9bc4df, 0xe8d8b9, 0x9ebfdb][hole.theme], hole.height ? 0.009 : 0.00355);
   // Tie golden hour to the hole so restarts and story scenes keep the same light.
   const dusk = { 14: 0.12, 15: 0.3, 16: 0.52, 17: 0.76, 18: 1 }[hole.n] ?? 0;
@@ -115,7 +130,7 @@ export function renderFairway(host, pin, hole, finish, options) {
   light.castShadow = true;
   Object.assign(shadow.camera, { left: -120, right: 120, bottom: -90, top: 90, near: 1, far: 360 });
   shadow.camera.updateProjectionMatrix();
-  const resolution = Math.min(renderer.capabilities.maxTextureSize, 4096);
+  const resolution = Math.min(renderer.capabilities.maxTextureSize, track ? 2048 : 4096);
   shadow.mapSize.set(resolution, resolution * 0.75);
   shadow.bias = -0.00012;
   shadow.normalBias = 0.045;
@@ -157,25 +172,32 @@ export function renderFairway(host, pin, hole, finish, options) {
     parent.add(m);
     return m;
   }
-  const physics = createPhysics(hole);
-  const sightline = new T.Plane();
-  renderer.localClippingEnabled = !!hole.height;
-  const breeze = landscape(scene, hole, physics, sightline);
+  const sightline = course.sightline ||= new T.Plane();
+  if (hole.worldForest) {
+    course.forest ||= courseForest(hole.worldForest,sightline);
+    course.forest.focus(hole);
+    scene.add(course.forest.root);
+  }
+  const breeze = landscape(scene, hole, physics, sightline, track);
   trailLog(scene, hole);
   function teePad(parent, depth) {
     add(parent, box, 0x776148, 0, 0.05 - depth / 2, 1, 2.35, depth, 4.35);
     add(parent, box, hole.height ? 0x42744c : 0x9a895b, 0, 0.05, 1, 2.28, 0.012, 4.24);
     add(parent, box, 0xf2da99, 0, 0.059, -0.98, 2.24, 0.01, 0.05);
   }
-  teePad(scene, 0.08);
+  const startPad = group(scene);
+  teePad(startPad, 0.08);
+  track?.marker(startPad, 'tee:' + (hole.n === '8A' ? '8B' : hole.frame.id));
   if (hole.nextTee) {
     const { x, y, z, yaw } = hole.nextTee;
     const pad = group(scene, x, y, -z);
     pad.rotation.y = yaw;
     teePad(pad, 0.45);
+    track?.marker(pad, 'tee:9');
   }
   const basketY = ground(hole, hole.x, hole.z);
   const basket = group(scene, hole.x, basketY, -hole.z);
+  track?.marker(basket, 'basket:' + hole.frame.id);
   const visitors =
     homeward && hole.id === 8
       ? homeward(basket, group, add, box, (x, z) => ground(hole, hole.x + x, hole.z - z) - basketY)
@@ -187,6 +209,25 @@ export function renderFairway(host, pin, hole, finish, options) {
   add(basket, tube, steel, 0, 0.59, 0, 0.39, 0.045);
   const ring = new T.TorusGeometry(0.47, 0.022, 6, 32);
   add(basket, ring, gold, 0, 0.85, 0, 1, 1).rotation.x = pi / 2;
+  // Inactive pins are scenery, never a scoring sensor. The active basket
+  // keeps its individual chain links. Use low-detail silhouettes further away.
+  for (const { id, target, pad, yaw, showTarget, showPad } of hole.markers || []) {
+    if (id === hole.frame.id) continue;
+    if (showPad && id !== '8A' && !(id === '8B' && hole.n === '8A') &&
+        !(hole.nextTee && id === '9')) {
+      const platform = group(scene,pad.x,ground(hole,pad.x,pad.z),-pad.z);
+      platform.rotation.y = yaw;
+      teePad(platform,0.32);
+      track?.marker(platform, 'tee:' + id);
+    }
+    if (!showTarget) continue;
+    const other = group(scene,target.x,ground(hole,target.x,target.z),-target.z);
+    track?.marker(other, 'basket:' + id);
+    add(other,tube,steel,0,1,0,0.045,2);
+    add(other,tube,gold,0,1.69,0,0.48,0.19);
+    add(other,tube,steel,0,0.73,0,0.45,0.18);
+    add(other,tube,0xa4aeae,0,1.2,0,0.22,0.77);
+  }
   const chains = group(basket, 0, 1.59, 0);
   // Alternating steel links share one geometry and move with the impact.
   const links = new T.InstancedMesh(
@@ -222,6 +263,26 @@ export function renderFairway(host, pin, hole, finish, options) {
   }
   add(basket, tube, steel, 0, 2.1, 0, 0.018, 0.94);
   const flag = add(basket, box, 0xff4819, 0.32, 2.4, 0, 0.64, 0.36, 0.02);
+
+  return { group, add, box, tube, basket, basketY, chains, flag, up, visitors, materials, light, updateSun, sightline, breeze, sky };
+}
+
+export function renderFairway(host, pin, hole, finish, options) {
+  const { onSettled, together, practice, homeward, players, angles } = options;
+  const course = options.course || {};
+  const renderer = course.renderer ||= new T.WebGLRenderer({ antialias: true });
+  // Only the chase camera positions the foreground clipping plane. The
+  // editor's free camera must show scenery on both sides of the fairway.
+  renderer.localClippingEnabled = !!hole.height;
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.7));
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = T.PCFSoftShadowMap;
+  if (renderer.domElement.parentNode !== host) host.appendChild(renderer.domElement);
+  const scene = course.scene ||= new T.Scene();
+  const camera = new T.PerspectiveCamera(48, 1, 0.05, 920);
+  const physics = createPhysics(hole);
+  const { group, add, box, tube, basket, basketY, chains, flag, up, visitors, materials, light, updateSun, sightline, breeze, sky } =
+    buildScenery(scene, camera, renderer, hole, course, physics, homeward);
 
   const team = players?.(scene, group, hole);
   const player = team ? null : createGolfer(scene, group, options.model);
@@ -592,19 +653,12 @@ export function renderFairway(host, pin, hole, finish, options) {
     dispose() {
       cancelAnimationFrame(frame);
       observer.disconnect();
-      scene.traverse((m) => {
-        m.skeleton?.dispose();
-        m.geometry?.dispose();
-        m.material?.map?.dispose();
-        m.material?.dispose();
-        if (m.isInstancedMesh) m.dispose();
-      });
+      if (course.forest) scene.remove(course.forest.root);
+      disposeGroup(scene);
       materials.forEach((m) => m.dispose());
       light.shadow.dispose();
       physics.dispose();
-      renderer.dispose();
-      renderer.forceContextLoss();
-      renderer.domElement.remove();
+      if (!options.course) disposeCourse(course);
     },
   };
 }

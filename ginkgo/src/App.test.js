@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client';
 import App from './App';
 import * as course from './course';
 
-jest.mock('./fairway', () => ({}));
+jest.mock('./fairway', () => ({ disposeCourse: jest.fn() }));
 jest.mock('./physics', () => ({ loadPhysics: () => new Promise(() => {}) }));
 
 let host, root;
