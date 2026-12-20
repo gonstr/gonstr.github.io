@@ -41,21 +41,15 @@ test.each([-1, 1])('crosswind %i carries a flat disc, lifts the underside and pr
   }
 });
 
-test('Wind Read halves the effective wind on both drives and timed putts', () => {
+test('Kevin gets the full course wind on drives and timed putts', () => {
   const wind = { x: 3, z: -2 };
   for (const z of [400, 18]) {
     const hole = { ...field, z, wind };
     const shot = z === 400 ? golferStance(kevin, hole, tee)
       : timedPutt(hole, tee, { x: 0, y: 0 }, kevin.puttRange, kevin.effects);
     const flight = launch(hole, shot, tee);
-    expect(flight.windX).toBe(1.5);
-    expect(flight.windZ).toBe(-1);
-    expect(simulate(hole, shot)).toEqual(flyOnHalfWind(hole, shot));
-    const other = launch(hole, stance(hole, tee), tee);
-    expect(other.windX).toBe(3);
-  }
-  function flyOnHalfWind(hole, shot) {
-    return simulate({ ...hole, wind: { x: 1.5, z: -1 } }, { ...shot, windFactor: 1 });
+    expect(flight.windX).toBe(wind.x);
+    expect(flight.windZ).toBe(wind.z);
   }
 });
 

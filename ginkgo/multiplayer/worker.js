@@ -39,7 +39,8 @@ function landing(recording, turn, player, hole) {
   const { result, end, settings, points, travel } = shot;
   return {
     result, travel, end: { x: end.x, z: end.z },
-    settings: { player: turn, disc: settings.disc, style: settings.style },
+    settings: { player: turn, disc: settings.disc, style: settings.style,
+      ...(settings.directorsView === true && { directorsView: true }) },
     points: points.filter((_, i) => i % 12 === 0).map(({ x, z }) => ({ x, z })),
   };
 }

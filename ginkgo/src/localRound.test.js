@@ -39,22 +39,25 @@ test('four human players tee off in selection order and then play farthest first
   expect(game.players.every((p) => p.shots === 0 && p.lie === tee)).toBe(true);
 });
 
-test('David can keep a miss and spend his single rethrow later without changing anyone else', () => {
+test('David can keep a miss and spend two rethrows later without changing anyone else', () => {
   const lineup = [tom, david];
   let game = play(startLocal(lineup), lineup, 60);
   game = play(game, lineup, 20);
   expect(game.pending).toBeTruthy();
   game = recordLocal(game, lineup, hole, game.pending);
-  expect(game.used).toBe(false);
+  expect(game.used).toBe(0);
   const before = game.players[0];
   game = takeMulligan(play(game, lineup, 23, 7));
   expect(game.players[1]).toMatchObject({ shots: 1, lie: { x: 0, z: 20 }, disc: 7 });
   expect(game.players[0]).toBe(before);
   expect(game.turn).toBe(1);
+  expect(game.used).toBe(1);
+  game = takeMulligan(play(game, lineup, 23));
+  expect(game.used).toBe(2);
   game = play(game, lineup, 75);
   expect(game.pending).toBeFalsy();
   game = play(play(game, lineup), lineup);
-  expect(advanceLocal(game).used).toBe(true);
+  expect(advanceLocal(game).used).toBe(2);
 });
 
 test('Maxi gets the longer putt range and slower putting meter, Anna has normal late drift', () => {
@@ -266,4 +269,18 @@ test.each([
     const right = simulate(field, { ...plan, lean: bank, leftHanded: false, style: equivalent });
     expect(left.points).toEqual(right.points);
   }
+});
+
+test('Director’s Cut counts Kevin’s assisted drives across holes independently of David', () => {
+  const lineup = [kevin, david];
+  let game = startLocal(lineup);
+  for (let n = 1; n <= 3; n++) {
+    const settings = { ...localStance(game, lineup, hole), directorsView: true };
+    game = recordLocal(game, lineup, hole, { settings, result: 'Chains!', end: hole });
+    if (n <= 2) game = takeMulligan(play(game, lineup, 23));
+    game = advanceLocal(play(game, lineup));
+    expect(game.viewsUsed).toBe(n);
+    expect(game.used).toBe(Math.min(n, 2));
+  }
+  expect(startLocal(lineup)).toMatchObject({ viewsUsed: 0, used: 0 });
 });

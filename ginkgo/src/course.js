@@ -364,8 +364,8 @@ export function launch(h, s, lie) {
   return {
     mold: perfect && s.forest ? { ...mold, glide: mold.glide + 1 } : mold,
     putt,
-    windX: (h.wind?.x ?? 0) * (s.windFactor ?? 1),
-    windZ: (h.wind?.z ?? 0) * (s.windFactor ?? 1),
+    windX: h.wind?.x ?? 0,
+    windZ: h.wind?.z ?? 0,
     dx,
     dz,
     speed,

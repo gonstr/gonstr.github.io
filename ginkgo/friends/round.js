@@ -1,8 +1,8 @@
 import { styleForFade } from '../src/flightPath';
-import { golfers, next, playerTarget } from '../src/localRound';
+import { golfers, mulliganLimit, next, playerTarget } from '../src/localRound';
 import { longPuttDistance, stance, distance, tee, bag, clamp, simulate, aimPutt } from '../src/course';
 
-export const mulliganLimit = 1;
+export { mulliganLimit };
 export const choices = golfers.filter((g) => g.model !== 'player');
 export const roster = choices.slice(0, 3);
 
@@ -91,7 +91,6 @@ export function playerStance(id, h, lie) {
   const { puttRange, speed, effects } = roster[id];
   return {
     ...stance(h, lie, undefined, puttRange, effects?.leftHanded ? { leftHanded: true } : undefined),
-    ...(effects?.windFactor && { windFactor: effects.windFactor }),
     ...(effects?.champLuck && { champLuck: effects.champLuck }),
     player: id,
     speedFactor: speed,

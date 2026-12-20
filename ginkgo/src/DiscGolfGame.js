@@ -33,7 +33,7 @@ import { woodsAudio } from './woodsAudio';
 import { previewPlan, smoothAim } from './aim';
 import { createFairway, disposeCourse } from './fairway';
 import { localPlayers } from './localGolfers';
-import { startLocal, golferStance, localStance, recordLocal, advanceLocal, takeMulligan, playerCharge, playerRelease, playerTarget } from './localRound';
+import { mulliganLimit, viewLimit, startLocal, golferStance, localStance, recordLocal, advanceLocal, takeMulligan, playerCharge, playerRelease, playerTarget } from './localRound';
 import { Picker, LocalStatus, LocalScores, Score } from './LocalPlay';
 import terrainUrl from './taby.bin';
 import { makeAtlas, playCourse } from './courseMap';
@@ -369,7 +369,7 @@ export default function DiscGolfGame({ onClose, special = false }) {
         course={saved.mode === 'taby' ? 'Täby Disc Golf' : 'Homeward'}
         onBack={() => setScreen(previousMenu)}
         onPlay={(players, preview) => {
-          if (soloPicker) setSaved({ ...saved, golfer: players[0] });
+          if (soloPicker) setSaved({ ...saved, golfer: players[0], preview: !!players[0].directorsView && preview });
           else {
             setSaved({ ...saved, preview });
             setLineup(players);
@@ -548,8 +548,23 @@ export function Round({ onMenu, saved, taby, bests, setBests, lineup, online, sp
   const selections = useRef({ [number]: settings.disc });
   const [phase, setPhase] = useState('ready');
   const pending = local?.pending;
-  const [soloPreview, setPreview] = useState(special);
-  const preview = online ? online.room.preview !== false : lineup ? saved.preview : soloPreview;
+  const [soloPreview, setPreview] = useState(special || !!saved.preview);
+  const [viewActive, setViewActive] = useState(false);
+  const [soloViews, setSoloViews] = useState(0);
+  const [soloRetries, setSoloRetries] = useState(0);
+  const fullGuide = online ? online.room.preview !== false : local ? saved.preview : soloPreview;
+  const director = golfer?.directorsView && !watching && !(local ? fullGuide : saved.preview);
+  const viewsLeft = viewLimit - (local ? local.viewsUsed ?? 0 : soloViews);
+  const preview = !!fullGuide || !!(director && viewActive);
+  const canChangeGuide = director ? viewsLeft > 0 && !viewActive : !local;
+  const guideName = director ? 'Director’s Cut' : 'Aim assist';
+  const guideLabel = director ? guideName + (viewActive ? ' · On' : ' · ' + viewsLeft + '/' + viewLimit)
+    : local ? (preview ? 'Flight path' : 'Short guide') : guideName;
+  function changeGuide() {
+    if (!canChangeGuide) return;
+    if (director) setViewActive(true);
+    else setPreview(visible => !visible);
+  }
   const [music, setMusic] = useState(true);
   const [sound, setSound] = useState(true);
   const [error, setError] = useState(false);
@@ -920,6 +935,11 @@ export function Round({ onMenu, saved, taby, bests, setBests, lineup, online, sp
   function select(i, reset = false, advance = false) {
     if (!freePlay && i > completed) return;
     cancel();
+    if (advance && lastHole) {
+      setSoloViews(0);
+      setSoloRetries(0);
+    } else if (viewActive) setSoloViews(n => n + 1);
+    setViewActive(false);
     // The picker can jump ahead in a paired round, or return to a paused lie.
     const target = story && matchFor(holes[i].n);
     const pairedDestination = target && target === match && (partner || entry.answer === 'yes');
@@ -950,11 +970,15 @@ export function Round({ onMenu, saved, taby, bests, setBests, lineup, online, sp
   }
   const throwing = phase === 'flight' || phase === 'landing';
   const ownFlight = throwing && !computer;
-  const retryLabel = inTaby ? 'Rethrow' : 'Restart hole';
-  const canRetry = !inTaby || ownFlight || !!entry.checkpoint;
+  const soloDavid = soloGolfer?.mulligan;
+  const retryLabel = soloDavid ? 'Mulligan · ' + (mulliganLimit - soloRetries) + '/' + mulliganLimit
+    : inTaby ? 'Rethrow' : 'Restart hole';
+  const canRetry = (ownFlight || !!entry.checkpoint || (!inTaby && !soloDavid)) &&
+    (!soloDavid || soloRetries < mulliganLimit);
   function retryThrow() {
     if (!canRetry) return;
-    if (!inTaby) {
+    if (soloDavid) setSoloRetries(n => n + 1);
+    if (!inTaby && !soloDavid) {
       clearTimeout(timer.current);
       setLanded(null);
       setPhase('ready');
@@ -1014,6 +1038,11 @@ export function Round({ onMenu, saved, taby, bests, setBests, lineup, online, sp
     // Sample at release so a skipped frame cannot award or miss the bonus.
     const elapsed = playerCharge(performance.now() - meter.start, golfer, meter.meters);
     const shot = playerRelease(settings, elapsed, golfer, throws);
+    if (director && viewActive) {
+      shot.directorsView = true;
+      setViewActive(false);
+      if (!local) setSoloViews(n => n + 1);
+    }
     charge.current = null;
     cancelAnimationFrame(meter.frame);
     if (isPerfect(shot)) fx('perfect');
@@ -1029,7 +1058,7 @@ export function Round({ onMenu, saved, taby, bests, setBests, lineup, online, sp
       } else setPhase('ready');
       return;
     }
-    checkpoint.current = !local && inTaby ? playerCheckpoint(entry, settings) : null;
+    checkpoint.current = !local && (inTaby || soloDavid) ? playerCheckpoint(entry, settings) : null;
     const path = simulate(hole, final, lie);
     setSettings(final);
     engine.current.configure(final, path, false, lie, false, !!partner);
@@ -1115,8 +1144,8 @@ export function Round({ onMenu, saved, taby, bests, setBests, lineup, online, sp
           changeStyle();
           return;
         }
-        if (!local && !panel && !done && !putt && e.code === 'KeyV') {
-          setPreview((visible) => !visible);
+        if (!panel && !done && !putt && e.code === 'KeyV') {
+          changeGuide();
           return;
         }
         if (ready && e.code === 'KeyM') {
@@ -1490,16 +1519,16 @@ export function Round({ onMenu, saved, taby, bests, setBests, lineup, online, sp
                 {!putt && (
                   <button
                     className="assist"
-                    title={local ? (preview ? 'Flight path · Fixed for everyone' : 'Short guide · Fixed for everyone') : 'Flight preview · V'}
-                    aria-label="Aim assist"
-                    aria-keyshortcuts={local ? undefined : 'V'}
-                    disabled={busy || !!local}
-                    aria-pressed={preview}
-                    onClick={() => setPreview(!preview)}
+                    title={director ? 'Full flight path for this throw · 3 uses per round' : local ? guideLabel + ' · Fixed for everyone' : 'Flight preview · V'}
+                    aria-label={guideName}
+                    aria-keyshortcuts={canChangeGuide ? 'V' : undefined}
+                    disabled={busy || !canChangeGuide}
+                    aria-pressed={!!preview}
+                    onClick={changeGuide}
                   >
                     <Icon name="eye" />
-                    <span className="action-name">{local ? (preview ? 'Flight path' : 'Short guide') : 'Aim assist'}</span>
-                    {!local && <kbd>V</kbd>}
+                    <span className="action-name">{guideLabel}</span>
+                    {canChangeGuide && <kbd>V</kbd>}
                   </button>
                 )}
               </div>
@@ -1589,7 +1618,7 @@ export function Round({ onMenu, saved, taby, bests, setBests, lineup, online, sp
               <h2>David’s throw</h2>
               <p>{pending.result} · {Math.round(distance(pending.end, hole))} m left</p>
               {watching ? <p>Waiting for David’s decision…</p> : <>
-                <button onClick={() => decideRetry(true)}>Use free rethrow <kbd>R</kbd></button>
+                <button onClick={() => decideRetry(true)}>Mulligan · {mulliganLimit - local.used}/{mulliganLimit} <kbd>R</kbd></button>
                 <button className="next" onClick={() => decideRetry(false)}>Keep throw <kbd>Enter</kbd></button>
               </>}
             </section>
@@ -1683,7 +1712,7 @@ export function Round({ onMenu, saved, taby, bests, setBests, lineup, online, sp
               {!freePlay && unsaved && <small>Progress is available in this tab only.</small>}
               {passed && <button onClick={() => toggle('challenges')}>Challenges</button>}
               {freePlay && <button onClick={() => toggle('course')}>Holes</button>}
-              <button className={!finished ? 'next' : ''} onClick={retryThrow}>
+              <button disabled={!canRetry} className={!finished ? 'next' : ''} onClick={retryThrow}>
                 <kbd>R</kbd> {retryLabel}
               </button>
               {finished && (

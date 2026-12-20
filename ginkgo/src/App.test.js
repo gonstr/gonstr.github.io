@@ -103,7 +103,8 @@ test('solo can switch guides but local multiplayer shares the setup selection', 
   expect(cards[5]).toHaveTextContent('Champ Luck');
   expect(cards[4]).toHaveTextContent('Kevin');
   expect(cards[4]).toHaveTextContent('The professional');
-  expect(cards[4]).toHaveTextContent('Half wind effect');
+  expect(cards[4]).toHaveTextContent('Steady putts');
+  expect(cards[4]).not.toHaveTextContent(/wind/i);
   act(() => cards[0].click());
   act(() => cards[2].click());
   expect(host.querySelectorAll('.golfers [aria-pressed="true"]')).toHaveLength(1);
@@ -191,4 +192,39 @@ test('Kevin sees the wind without a perk label in the header', async () => {
   act(() => host.querySelector('.local-start button').click());
   expect(host.querySelector('.hole-label')).toHaveTextContent('Kevin');
   expect(host.querySelector('.wind-reading')).toHaveTextContent(/m\/s$/);
+});
+
+test('Kevin can activate a full preview with V in a short-guide round', async () => {
+  await visit('/discgolf/');
+  act(() => host.querySelectorAll('.golf-choice')[1].click());
+  act(() => host.querySelector('.golf-choice').click());
+  const cards = host.querySelectorAll('.golfers button');
+  act(() => cards[4].click());
+  act(() => cards[0].click());
+  act(() => host.querySelector('.local-start button').click());
+  const guide = host.querySelector('[aria-label="Director’s Cut"]');
+  expect(guide).toHaveTextContent('3/3');
+  const activate = () => act(() => { window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyV' })); });
+  activate();
+  expect(guide).toHaveAttribute('aria-pressed', 'true');
+  expect(guide).toBeDisabled();
+  activate();
+  expect(guide).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('Kevin can opt into unlimited solo aim assist at setup', async () => {
+  await visit('/discgolf/');
+  act(() => host.querySelector('.golf-choice').click());
+  act(() => host.querySelector('.golf-choice').click());
+  act(() => host.querySelectorAll('.golfers button')[4].click());
+  const choice = host.querySelector('.aim-choice select');
+  act(() => {
+    choice.value = 'full';
+    choice.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  act(() => host.querySelector('.local-start button').click());
+  const guide = host.querySelector('[aria-label="Aim assist"]');
+  expect(guide).toHaveAttribute('aria-pressed', 'true');
+  act(() => guide.click());
+  expect(guide).toHaveAttribute('aria-pressed', 'false');
 });

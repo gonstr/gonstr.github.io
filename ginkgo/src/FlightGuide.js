@@ -499,8 +499,7 @@ export default function FlightGuide({ onClose }) {
             <li><strong>← → Crosswind</strong> pushes the disc sideways. It lifts the underside or pushes the
               top down. Release flatter to expose less of the flight plate.</li>
           </ul>
-          <p>On putts, a headwind lifts the disc and a tailwind pushes it down. Kevin’s Wind Read halves
-            the effective wind speed on every shot.</p>
+          <p>On putts, a headwind lifts the disc and a tailwind pushes it down.</p>
         </section>
       </div>
     </div>

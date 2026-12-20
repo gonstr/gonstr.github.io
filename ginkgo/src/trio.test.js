@@ -90,10 +90,11 @@ test.each(['1', '4', '6', '13', '18'])('David judges the actual lie on hole %s',
   expect(retry(7, 'trunk', 'PUTT')).toBe(false);
 });
 
-test('only David can replay one miss in a round', () => {
+test('only David can replay two misses in a round', () => {
   expect(ids.map((id) => canRetry(id, 0, 'Fairway'))).toEqual([true, false, false]);
   expect(canRetry(0, 0, 'Chains!')).toBe(false);
-  expect(canRetry(0, 1, 'Rough')).toBe(false);
+  expect(canRetry(0, 1, 'Rough')).toBe(true);
+  expect(canRetry(0, 2, 'Rough')).toBe(false);
 });
 
 test('only Maxi can putt from 21 m, with the same power on human and AI releases', () => {
@@ -127,7 +128,7 @@ test('Kevin takes the third seat against David and Maxi', () => {
     expect(id).toBe(2);
     expect(roster.map(g => g.name)).toEqual(['David', 'Maxi', 'Kevin']);
     expect(playerStance(id, h, { x: 0, z: 42 }).style).toBe('PUTT');
-    expect(playerStance(id, h, newHole()[id].lie).windFactor).toBe(0.5);
+    expect(playerStance(id, h, newHole()[id].lie).style).toBe('RHBH');
   } finally {
     seatPlayer(2);
   }

@@ -1,5 +1,8 @@
 import { chargePower, chargeTime, clamp, distance, puttTarget, releaseThrow, stance, tee } from './course';
 
+export const mulliganLimit = 2;
+export const viewLimit = 3;
+
 export const golfers = [
   {
     name: 'David',
@@ -63,11 +66,12 @@ export const golfers = [
     consistency: 120,
     puttRange: 23,
     putting: 1.55,
-    effects: { edgeRisk: 0.35, windFactor: 0.5 },
+    effects: { edgeRisk: 0.35 },
+    directorsView: true,
     slipChance: 0.1,
     color: '#d5c5ff',
     title: 'The professional',
-    perks: ['Half wind effect', 'Steady putts', 'Fewer chain-outs', '10% tee slip risk'],
+    perks: ['Director’s Cut · 3× per round', 'Steady putts', 'Fewer chain-outs', '10% tee slip risk'],
   },
   {
     name: 'Paul McBeth',
@@ -134,7 +138,8 @@ export function startLocal(lineup) {
     turn: 0,
     players: lineup.map(() => ({ shots: 0, lie: tee, done: false, disc: 6, history: [] })),
     rows: [],
-    used: false,
+    used: 0,
+    viewsUsed: 0,
   };
 }
 
@@ -155,7 +160,7 @@ export function recordLocal(game, lineup, hole, result) {
   const { turn, order, rows } = game;
   if (game.complete || result.settings.player !== turn) return game;
   const done = result.result === 'Chains!';
-  if (!done && lineup[turn].mulligan && !game.used && !game.pending) {
+  if (!done && lineup[turn].mulligan && game.used < mulliganLimit && !game.pending) {
     return { ...game, pending: result };
   }
   const players = game.players.slice();
@@ -171,17 +176,20 @@ export function recordLocal(game, lineup, hole, result) {
   };
   const upcoming = next(order, players, hole);
   const updated = { ...game, players, pending: null };
+  if (lineup[turn].directorsView && style !== 'PUTT' && result.settings.directorsView) {
+    updated.viewsUsed = Math.min(viewLimit, (game.viewsUsed ?? 0) + 1);
+  }
   if (upcoming !== undefined) return { ...updated, turn: upcoming };
   const scores = players.map((p) => p.shots);
   return { ...updated, complete: true, rows: [...rows, { scores, par: hole.par }] };
 }
 
 export function takeMulligan(game) {
-  if (!game.pending || game.used) return game;
+  if (!game.pending || game.used >= mulliganLimit) return game;
   const players = game.players.slice();
   const { disc, style } = game.pending.settings;
   if (style !== 'PUTT') players[game.turn] = { ...players[game.turn], disc, style };
-  return { ...game, players, pending: null, used: true };
+  return { ...game, players, pending: null, used: Number(game.used) + 1 };
 }
 
 export function advanceLocal(game) {

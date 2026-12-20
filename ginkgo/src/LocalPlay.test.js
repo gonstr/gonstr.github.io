@@ -24,7 +24,7 @@ test('completed holes use distinct score badges while an ongoing hole stays ungr
   }
 });
 
-test('David’s free rethrow is listed only in local and online multiplayer', () => {
+test('David’s two mulligans are listed in all player pickers', () => {
   global.IS_REACT_ACT_ENVIRONMENT = true;
   const host = document.createElement('div');
   const root = createRoot(host);
@@ -32,8 +32,8 @@ test('David’s free rethrow is listed only in local and online multiplayer', ()
     for (const props of [{ solo: true }, {}, { lobby: { picks: [], seat: 0 } }]) {
       act(() => root.render(<Picker {...props} />));
       const perks = host.querySelector('.player-perks');
-      expect(perks.textContent.includes('Free rethrow per round')).toBe(!props.solo);
-      expect(perks.children).toHaveLength(props.solo ? 2 : 3);
+      expect(perks).toHaveTextContent('2 mulligans per round');
+      expect(perks.children).toHaveLength(3);
     }
   } finally {
     act(() => root.unmount());

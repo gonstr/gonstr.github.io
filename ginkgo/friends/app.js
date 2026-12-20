@@ -19,7 +19,7 @@ import {
   timedPutt,
   randomStream,
 } from '../src/course';
-import { playerCharge, playerRelease } from '../src/localRound';
+import { playerCharge, playerRelease, viewLimit } from '../src/localRound';
 import { players, portraits } from './cast';
 import {
   mulliganLimit,
@@ -68,6 +68,8 @@ let audio,
   dot,
   pending,
   celebrated,
+  director = false,
+  viewsUsed = 0,
   preview = true;
 const player = () => scores[turn];
 const mine = () => human === turn;
@@ -149,7 +151,7 @@ function setup() {
       r.name +
       '</div><small>' +
       r.title +
-      (i === 0 ? ' · ' + mulliganLimit + ' mulligan' : '') +
+      (i === 0 ? ' · ' + mulliganLimit + ' mulligans' : '') +
       '</small>' +
       stat('Power', r.power + '%') +
       stat('Consistency', r.consistency + '%') +
@@ -170,6 +172,7 @@ function setup() {
 function select(i) {
   choice = i;
   choices.forEach((_, j) => $('cards').children[j].setAttribute('aria-pressed', j === i));
+  $('guideChoice').hidden = !choices[i].directorsView;
   $('tag').textContent = choices[i].perks.join(' · ');
   $('start').textContent = 'Play as ' + choices[i].name + '   →';
 }
@@ -184,16 +187,19 @@ async function init() {
 function save() {
   try {
     if (card.length === 18) localStorage.removeItem(storage);
-    else localStorage.setItem(storage, JSON.stringify({ human: choice, card, order, used, disc }));
+    else localStorage.setItem(storage, JSON.stringify({ human: choice, card, order, used, disc, director, viewsUsed }));
   } catch {}
 }
 function start(saved) {
   if (!holes || phase !== 'lobby') return;
   if (saved) {
     ({ human: choice, card, order, disc } = saved);
-    used = Number(Boolean(saved.used)); // Older rounds stored a boolean.
+    used = Number(saved.used || 0); // Older rounds stored a boolean.
+    viewsUsed = saved.viewsUsed ?? 0;
   }
   human = seatPlayer(choice);
+  director = !!roster[human].directorsView && (saved ? !!saved.director : $('shortGuide').checked);
+  preview = !director;
   if (!saved) order = [human, ...ids.filter((i) => i !== human)];
   try {
     audio = woodsAudio();
@@ -241,7 +247,8 @@ function advance() {
   hud();
 }
 function mulligansLeft() {
-  return used ? 'Mulligan used' : '1 mulligan left';
+  const n = mulliganLimit - used;
+  return n + (n === 1 ? ' mulligan left' : ' mulligans left');
 }
 function hud() {
   const p = player(),
@@ -282,22 +289,22 @@ function hud() {
 function updateMulligan() {
   if (human !== 0) return;
   $('status').querySelector('.mulligan')?.remove();
-  const available = lastMiss && used < mulliganLimit;
+  const available = !replayQueued && lastMiss && used < mulliganLimit;
   const indicator = available ? button('↻ Rethrow · M', requestReplay) : document.createElement('div');
   indicator.className = 'mulligan';
   if (available) {
-    indicator.title = 'Use your one mulligan to replay your last throw without a penalty';
-    indicator.innerHTML += '<span>Use your mulligan</span>';
-  } else if (used) {
+    indicator.title = 'Use a mulligan to replay your last throw without a penalty';
+    indicator.innerHTML += '<span>' + mulligansLeft() + '</span>';
+  } else if (replayQueued || used >= mulliganLimit) {
     indicator.classList.add('spent');
-    indicator.textContent = replayQueued ? 'Rethrow queued' : 'Mulligan used';
+    indicator.textContent = replayQueued ? 'Rethrow queued' : mulligansLeft();
   } else {
-    indicator.innerHTML = '↻ 1 mulligan left<span>M after a miss</span>';
+    indicator.innerHTML = '↻ ' + mulligansLeft() + '<span>M after a miss</span>';
   }
   $('status').append(indicator);
 }
 function requestReplay() {
-  if (!lastMiss || used || opened || pressed || drag) return;
+  if (!lastMiss || replayQueued || used >= mulliganLimit || opened || pressed || drag) return;
   replayQueued = true;
   used++;
   save();
@@ -334,13 +341,15 @@ function hint() {
     bank +
     ' · Pitch ' +
     plan.pitch.toFixed(1) +
-    '°</strong><p>Drag to aim &nbsp; A / D lean &nbsp; F switch &nbsp; B bag &nbsp; Hold Space, release to throw</p>';
+    '°</strong>' +
+    (director ? '<p>Director’s Cut · ' + (preview ? 'On' : (viewsUsed < viewLimit ? 'V · ' : '') + (viewLimit - viewsUsed) + '/' + viewLimit) + '</p>' : '') +
+    '<p>Drag to aim &nbsp; A / D lean &nbsp; F switch &nbsp; B bag &nbsp; Hold Space, release to throw</p>';
 }
 function aim(settings = plan) {
   if ($('wind')) $('wind').textContent = windLabel(h.wind, settings.aim);
   const lie = player().lie;
   const path = simulate(h, settings, lie);
-  engine.configure(settings, path, mine() && preview && !putt(), lie, !mine(), false);
+  engine.configure(settings, path, mine() && !putt() && (preview || (director && 'short')), lie, !mine(), false);
   engine.charging(settings === plan ? 0 : settings.power / 100);
   const ctx = terrainView;
   const mid = (Math.min(...h.line) + Math.max(...h.line)) / 2;
@@ -378,6 +387,11 @@ function aim(settings = plan) {
   return path.travel;
 }
 function launch(s) {
+  if (mine() && director && preview) {
+    preview = false;
+    viewsUsed++;
+    save();
+  }
   if (mine() && lastMiss) {
     lastMiss = undefined;
     updateMulligan();
@@ -449,7 +463,7 @@ function landed(result) {
           meters(result.travel) +
           ' of a projected ' +
           meters(projectedDistance) +
-          '. Use your one mulligan to try again without adding a stroke?</p>',
+          '. Use a mulligan to try again without adding a stroke?</p>',
         [button('Keep throw', accept), button('Use mulligan · M', replayFromPrompt, true)],
       );
       return;
@@ -572,13 +586,14 @@ function menu(which) {
   if (which === 'help')
     modal(
       'On the tee',
-      '<p>Drag to aim or use the arrow keys. A and D adjust lean. F switches between backhand and forehand. B opens your bag. V toggles the flight line.</p>' +
+      '<p>Drag to aim or use the arrow keys. A and D adjust lean. F switches between backhand and forehand. B opens your bag. ' +
+        (director ? 'V shows the full flight path for one throw, three times per round.' : 'V toggles the flight line.') + '</p>' +
         '<p>Hold Space to build power. Release when the bar turns gold for a perfect throw. Hold longer and power stays at 100%, but aim and tilt drift. Esc cancels the throw.</p>' +
-        '<p>The arrow points downwind. Expect more turn into a headwind and earlier fade with a tailwind. Crosswinds lift the underside or push the top down. Kevin feels half the wind, even on putts.</p>' +
+        '<p>The arrow points downwind. Expect more turn into a headwind and earlier fade with a tailwind. Crosswinds lift the underside or push the top down.</p>' +
         '<p>Inside ' +
         roster[human].puttRange +
         ' m, click when the dot crosses the centre. Space skips computer throws. C opens the scorecard.</p>' +
-        '<p>Lowest score starts the next hole. After everyone tees off, the farthest from the basket throws next. As David, click Rethrow or press M after a miss, once per round.</p>',
+        '<p>Lowest score starts the next hole. After everyone tees off, the farthest from the basket throws next. As David, click Rethrow or press M after a miss, twice per round.</p>',
       [back, button('Player selection', () => location.reload())],
       true,
     );
@@ -697,7 +712,7 @@ window.onkeydown = (e) => {
       if (!e.repeat) plan.style = switchStyle(plan.style);
       break;
     case 'KeyV':
-      if (!e.repeat) preview = !preview;
+      if (!e.repeat) preview = director ? viewsUsed < viewLimit : !preview;
       break;
     case 'KeyA':
       plan.lean = Math.max(-45, plan.lean - 1);

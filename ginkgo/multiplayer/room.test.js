@@ -108,3 +108,24 @@ test('four players complete a hole, only host can advance', async (t) => {
   host.send('next', { revision: room.revision });
   assert.equal((await host.wait((m) => m.room?.number === 1)).room.game.turn, 0);
 });
+
+test('Kevin’s view use survives reconnect without changing the room guide', async t => {
+  const id = code();
+  const a = await join(t, id, true);
+  const b = await join(t, id, false);
+  a.send('pick', { pick: 4 });
+  await b.wait(m => m.room?.picks[0] === 4);
+  b.send('pick', { pick: 0 });
+  await a.wait(m => m.room?.picks[1] === 0);
+  a.send('start');
+  const { room } = await a.wait(m => m.room?.game);
+  const shot = flight(0, 45);
+  shot.shot.settings.directorsView = true;
+  a.send('throw', { revision: room.revision, flight: shot });
+  await b.wait(m => m.flight);
+  a.ws.close();
+  await b.wait(m => m.connected?.length === 2 && !m.connected[0]);
+  const resumed = await join(t, id, false, a.key);
+  assert.equal(resumed.hello.room.game.viewsUsed, 1);
+  assert.equal(resumed.hello.room.preview, false);
+});

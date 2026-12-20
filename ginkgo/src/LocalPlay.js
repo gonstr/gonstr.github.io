@@ -43,6 +43,15 @@ export function Picker({ onBack, onPlay, course, lobby, solo = false }) {
         <h1>{solo || lobby ? 'Choose your golfer' : 'Choose your golfers'}</h1>
         <p>{course} · {solo ? 'Pick one golfer for your round.' : lobby ? 'Invite up to three friends. Each player picks one golfer.' : 'Pick 2–4 golfers in tee order. Take turns on this computer.'}</p>
         {lobby?.banner}
+        {solo && selected[0]?.directorsView && (
+          <label className="aim-choice">
+            <strong>Aim guide</strong>
+            <select value={preview ? 'full' : 'short'} onChange={e => setPreview(e.target.value === 'full')}>
+              <option value="short">Short guide · Director’s Cut ×3</option>
+              <option value="full">Flight path · Toggle anytime</option>
+            </select>
+          </label>
+        )}
         {!solo && (
           <div className="aim-choice">
             <strong>Aim guide for everyone</strong>
@@ -76,7 +85,7 @@ export function Picker({ onBack, onPlay, course, lobby, solo = false }) {
                 </span>
                 <span>Putt range <b>{g.puttRange} m</b></span>
                 <span className="player-perks">
-                  {!solo && g.mulligan && <span>Free rethrow per round</span>}
+                  {g.mulligan && <span>2 mulligans per round</span>}
                   {g.perks.map((perk) => <span key={perk}>{perk}</span>)}
                 </span>
               </button>
