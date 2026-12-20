@@ -56,7 +56,7 @@ test('David and Tom share Good putting for human and computer play', () => {
   expect(meter(0, 15, 210)).toEqual(meter(2, 15, 210));
   const player = { ...newHole()[0], lie: { x: 0, z: 50 }, shots: 1 };
   const putt = (id) => botShot(id, h, player, () => 0.8);
-  expect(putt(0)).toEqual({ ...putt(2), player: 0, style: 'PUTT' });
+  expect(putt(0)).toEqual({ ...putt(2), leftHanded: true, player: 0, style: 'PUTT' });
 });
 
 test('David can miss hole five and only retries a poor drive', () => {
@@ -73,8 +73,9 @@ test('Maxi favours backhand and only David has the big spike hyzers', () => {
       botShot(i, { ...h, n: k === 7 ? '8B' : String(k + 1) }, newHole()[i], () => 0.5),
     ),
   );
+  expect(shots[0].every(s => s.style === 'LHBH' || s.style === 'LHFH')).toBe(true);
   expect(shots[1].filter((s) => s.style === 'RHFH')).toHaveLength(1);
-  expect(shots.map((row) => row.filter((s) => s.lean <= -20).length)).toEqual([3, 0, 0]);
+  expect(shots.map((row) => row.filter((s) => s.lean >= 20).length)).toEqual([3, 0, 0]);
 });
 
 test.each(['1', '4', '6', '13', '18'])('David judges the actual lie on hole %s', (n) => {
@@ -97,7 +98,7 @@ test('only David can replay one miss in a round', () => {
 
 test('only Maxi can putt from 21 m, with the same power on human and AI releases', () => {
   const lie = { x: 0, z: h.z - 21 };
-  expect(ids.map((id) => playerStance(id, h, lie).style)).toEqual(['RHBH', 'PUTT', 'RHBH']);
+  expect(ids.map((id) => playerStance(id, h, lie).style)).toEqual(['LHBH', 'PUTT', 'RHBH']);
   expect(playerStance(1, h, { ...lie, z: lie.z - 0.01 }).style).toBe('RHBH');
   const human = timedPutt(h, lie, { x: 0, y: 0 }, roster[1].puttRange);
   const bot = botShot(1, h, { lie, shots: 1 }, () => 0.5);

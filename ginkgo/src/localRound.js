@@ -4,7 +4,7 @@ export const golfers = [
   {
     name: 'David',
     mulligan: true,
-    effects: { perfectBonus: 10, hardSkip: true },
+    effects: { leftHanded: true, perfectBonus: 10, hardSkip: true },
     model: 'practice',
     speed: 1.07,
     power: 110,
@@ -67,7 +67,7 @@ export const golfers = [
     slipChance: 0.1,
     color: '#d5c5ff',
     title: 'The professional',
-    perks: ['Wind Read · Half the wind on throws and putts', 'Steadier long putts', 'Fewer chain-outs', '10% chance to slip on the tee'],
+    perks: ['Half wind effect', 'Steady putts', 'Fewer chain-outs', '10% tee slip risk'],
   },
   {
     name: 'Paul McBeth',

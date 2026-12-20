@@ -17,6 +17,30 @@ export function spinDirection(style) {
   return style === 'RHBH' || style === 'LHFH' ? 'cw' : 'ccw';
 }
 
+export const isForehand = (style) => style === 'RHFH' || style === 'LHFH';
+
+export function throwStyle(leftHanded, forehand) {
+  if (leftHanded) return forehand ? 'LHFH' : 'LHBH';
+  return forehand ? 'RHFH' : 'RHBH';
+}
+
+export function switchStyle(style) {
+  return throwStyle(style.startsWith('LH'), !isForehand(style));
+}
+
+// Planned lines specify the direction of fade, independent of throwing hand.
+export function styleForFade(leftHanded, fadeRight) {
+  return throwStyle(leftHanded, Boolean(leftHanded) !== Boolean(fadeRight));
+}
+
+export function shotSpin({ style, leftHanded }) {
+  if (style === 'PUTT') return leftHanded ? -1 : 1;
+  return spinDirection(style) === 'cw' ? 1 : -1;
+}
+
+// Lean is a physical left/right bank. Negative angles relative to spin are hyzer.
+export const releaseAngle = (shot) => shot.lean * shotSpin(shot);
+
 // Low-speed fade always goes the way the spin tips the disc.
 export function fadeSide(style) {
   return spinDirection(style) === 'cw' ? 'left' : 'right';

@@ -67,7 +67,12 @@ test('two players, private seats, live aim, shot replay, turn ownership and reco
   assert.equal(event.room.game.turn, 1);
   a.send('throw', { revision, flight: flight(0, 60) });
   assert.equal((await a.wait((m) => m.sync)).room.game.players[0].shots, 1);
-  b.send('throw', { revision: revision + 1, flight: flight(1, 30) });
+  const backhand = { ...plan, player: 1, style: 'LHBH' };
+  b.send('aim', { revision: revision + 1, plan: backhand, charging: false });
+  assert.deepEqual((await a.wait((m) => m.aim?.player === 1)).aim, backhand);
+  const forehand = flight(1, 30);
+  forehand.shot.settings.style = 'LHFH';
+  b.send('throw', { revision: revision + 1, flight: forehand });
   await a.wait((m) => m.room?.game?.pending);
   b.send('retry', { revision: revision + 2 });
   await a.wait((m) => m.room?.game?.used);

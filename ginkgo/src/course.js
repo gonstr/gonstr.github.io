@@ -1,3 +1,5 @@
+import { isForehand, shotSpin, throwStyle } from './flightPath';
+
 // Original molds. Ratings are speed, glide, turn and fade.
 export const bag = [
   ['Moss', 'Putter', 2, 3, 0, 1, '#f4edcb'],
@@ -294,7 +296,7 @@ export function stance(hole, lie, old = defaults, range, effects) {
   const puttPitch = hole.height && d > 3 ? clamp(angle, -35, 38) : clamp(angle, -14, 20);
   return {
     ...defaults,
-    style: putt ? 'PUTT' : old.style === 'PUTT' ? 'RHBH' : old.style,
+    style: putt ? 'PUTT' : throwStyle(effects?.leftHanded, isForehand(old.style)),
     disc: putt ? 0 : old.disc,
     ...effects,
     ...(offset && { straddle: offset }),
@@ -338,7 +340,7 @@ export function releaseThrow(settings, elapsedMs, random = Math.random) {
   const bank = degrees(2);
   const hyzer = random() < 0.5;
   shot[horizontal ? 'aim' : 'pitch'] += direction % 2 ? drift : -drift;
-  shot.lean += bank * (hyzer ? -1 : 1) * (shot.style === 'RHFH' ? -1 : 1);
+  shot.lean += bank * (hyzer ? -1 : 1) * shotSpin(shot);
   return shot;
 }
 
@@ -369,7 +371,7 @@ export function launch(h, s, lie) {
     speed,
     // Steep releases expose more of the underside to drag during the climb.
     climbDrag: 0.009 * (Math.max(0, s.pitch - 10) / 22) ** 2,
-    spin: s.style === 'RHFH' ? -1 : 1,
+    spin: shotSpin(s),
     lean: putt ? 0 : s.lean,
     start: { x: release.x, y: stanceHeight(h, release) + 1.36, z: release.z },
     velocity: {
@@ -474,6 +476,7 @@ export function bagRanges(golfer) {
     [75, 100].map((power) => {
       const shot = simulate(field, {
         ...defaults,
+        style: throwStyle(golfer?.effects?.leftHanded, false),
         disc,
         pitch: 10,
         power,

@@ -1,5 +1,6 @@
+import { switchStyle, releaseAngle } from './flightPath';
 import { advanceLocal, golferStance, golfers, localStance, localTotals, playerCharge, playerRelease, playerTarget, recordLocal, startLocal, takeMulligan } from './localRound';
-import { bag, bagRanges, defaults, holes, isPerfect, launch, releaseThrow, simulate, tee } from './course';
+import { bag, bagRanges, defaults, holes, isPerfect, launch, releaseThrow, simulate, tee, timedPutt } from './course';
 
 const [david, maxi, tom, anna, kevin] = golfers;
 const hole = holes[0];
@@ -231,4 +232,38 @@ test('Paul leads the roster in distance, consistency and putting with no slip ri
   expect(isPerfect(release(355))).toBe(true);
   expect(release(356).late).toBe(true);
   expect(release(0).slip).toBeUndefined();
+});
+
+test('David keeps his left hand through forehand selection, rethrows and putts', () => {
+  const lineup = [david, tom];
+  const game = startLocal(lineup);
+  const back = localStance(game, lineup, hole);
+  expect(back.style).toBe('LHBH');
+  const fore = { ...back, style: switchStyle(back.style) };
+  expect(fore.style).toBe('LHFH');
+  expect(switchStyle(fore.style)).toBe('LHBH');
+  const miss = recordLocal(game, lineup, hole, { settings: fore, end: { x: 0, z: 5 }, result: 'Fairway' });
+  expect(localStance(takeMulligan(miss), lineup, hole).style).toBe('LHFH');
+  const lie = { x: hole.x, z: hole.z - 4 };
+  const putt = timedPutt(hole, lie, { x: 0, y: 0 }, david.puttRange, david.effects);
+  expect(launch(hole, putt, lie).spin).toBe(-1);
+  expect(golferStance(david, hole, tee, putt).style).toBe('LHBH');
+  expect(golferStance(tom, hole, tee, fore).style).toBe('RHFH');
+});
+
+test.each([
+  ['LHBH', 'RHFH', 12],
+  ['LHFH', 'RHBH', -12],
+])('%s has the turn, fade and hyzer sign of %s at equal speed', (style, equivalent, lean) => {
+  const field = { ...hole, x: 0, z: 400, height: () => 0 };
+  const plan = { ...golferStance(david, field, tee), style, disc: 6, pitch: 10, power: 90, aim: 0, lean };
+  expect(releaseAngle(plan)).toBe(-12);
+  expect(releaseAngle({ ...plan, lean: -lean })).toBe(12);
+  const miss = releaseThrow({ ...plan, lean: 0 }, 2620, () => 0);
+  expect(releaseAngle(miss)).toBe(-2);
+  for (const bank of [0, lean, -lean]) {
+    const left = simulate(field, { ...plan, lean: bank });
+    const right = simulate(field, { ...plan, lean: bank, leftHanded: false, style: equivalent });
+    expect(left.points).toEqual(right.points);
+  }
 });

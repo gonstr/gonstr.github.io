@@ -221,8 +221,8 @@ test.each([...holes.slice(2, 7), ...holes.slice(8, 18)])(
         world.start(s, partner.last?.end || tee);
         partner.last = world.advance(13, () => {});
         if (hole.n === '3' && !partner.throws) {
-          expect(s.style).toBe('RHBH');
-          expect(s.lean).toBeLessThan(-20);
+          expect(s.style).toBe('LHBH');
+          expect(s.lean).toBeGreaterThan(20);
           expect(partner.last.tree).toBeUndefined();
           const canopy = Math.max(...hole.trees.map((t) => t.base + t.height));
           expect(Math.max(...partner.last.points.map((p) => p.y))).toBeGreaterThan(canopy + 15);

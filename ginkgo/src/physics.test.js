@@ -342,3 +342,10 @@ test('Paul can sink a centered putt at his full 25 metre range', () => {
   expect(shot.style).toBe('PUTT');
   expect(play(h, shot).shot.result).toBe('Chains!');
 });
+
+test.each([['LHBH', 'RHFH'], ['LHFH', 'RHBH']])('%s matches %s in live flight and spin', (style, equivalent) => {
+  const plan = { ...defaults, lean: 8, pitch: 12 };
+  const left = play(empty, { ...plan, style, leftHanded: true }).shot;
+  const right = play(empty, { ...plan, style: equivalent }).shot;
+  for (const step of [1, 60, 120]) expect(left.points[step]).toEqual(right.points[step]);
+});

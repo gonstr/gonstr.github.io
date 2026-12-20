@@ -103,7 +103,7 @@ test('solo can switch guides but local multiplayer shares the setup selection', 
   expect(cards[5]).toHaveTextContent('Champ Luck');
   expect(cards[4]).toHaveTextContent('Kevin');
   expect(cards[4]).toHaveTextContent('The professional');
-  expect(cards[4]).toHaveTextContent('Wind Read');
+  expect(cards[4]).toHaveTextContent('Half wind effect');
   act(() => cards[0].click());
   act(() => cards[2].click());
   expect(host.querySelectorAll('.golfers [aria-pressed="true"]')).toHaveLength(1);
@@ -181,4 +181,14 @@ test('the Täby solo picker returns to course selection with Escape', async () =
   expect(host.querySelector('.local-picker')).toHaveTextContent('Täby Disc Golf');
   act(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); });
   expect(host.querySelector('h1')).toHaveTextContent('Choose a course');
+});
+
+test('Kevin sees the wind without a perk label in the header', async () => {
+  await visit('/discgolf/');
+  act(() => host.querySelector('.golf-choice').click());
+  act(() => host.querySelector('.golf-choice').click());
+  act(() => host.querySelectorAll('.golfers button')[4].click());
+  act(() => host.querySelector('.local-start button').click());
+  expect(host.querySelector('.hole-label')).toHaveTextContent('Kevin');
+  expect(host.querySelector('.wind-reading')).toHaveTextContent(/m\/s$/);
 });

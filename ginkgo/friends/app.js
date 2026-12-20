@@ -1,3 +1,4 @@
+import { isForehand, releaseAngle, switchStyle } from '../src/flightPath';
 import { windLabel, withWind } from '../src/wind';
 import { renderFairway } from '../src/fairway';
 import { loadPhysics } from '../src/physics';
@@ -256,7 +257,7 @@ function hud() {
     ' · ' +
     (rise > 0 ? '+' : '') +
     rise +
-    ' m elevation</p><p id="wind">' + windReading(plan) + '</p>' +
+    ' m elevation</p><p id="wind">' + windLabel(h.wind, plan.aim) + '</p>' +
     scores
       .map(
         (s, i) =>
@@ -321,25 +322,22 @@ function hint() {
       ' putt</p>';
     return;
   }
-  const bank = plan.lean === 0 ? 'Flat' : Math.abs(plan.lean) + '° ' + (plan.lean < 0 ? 'hyzer' : 'anhyzer');
+  const bank = plan.lean === 0 ? 'Flat' : Math.abs(plan.lean) + '° ' + (releaseAngle(plan) < 0 ? 'hyzer' : 'anhyzer');
   el.innerHTML =
     '<strong><i class="disc" style="--disc:' +
     bag[disc].color +
     '"></i>' +
     bag[disc].name +
     ' · ' +
-    (plan.style === 'RHBH' ? 'Backhand' : 'Forehand') +
+    (isForehand(plan.style) ? 'Forehand' : 'Backhand') +
     ' · ' +
     bank +
     ' · Pitch ' +
     plan.pitch.toFixed(1) +
     '°</strong><p>Drag to aim &nbsp; A / D lean &nbsp; F switch &nbsp; B bag &nbsp; Hold Space, release to throw</p>';
 }
-function windReading(settings) {
-  return windLabel(h.wind, settings.aim) + (settings.windFactor === 0.5 ? ' · Wind Read ½×' : '');
-}
 function aim(settings = plan) {
-  if ($('wind')) $('wind').textContent = windReading(settings);
+  if ($('wind')) $('wind').textContent = windLabel(h.wind, settings.aim);
   const lie = player().lie;
   const path = simulate(h, settings, lie);
   engine.configure(settings, path, mine() && preview && !putt(), lie, !mine(), false);
@@ -574,7 +572,7 @@ function menu(which) {
   if (which === 'help')
     modal(
       'On the tee',
-      '<p>Drag to aim or use the arrow keys. A and D adjust lean. F switches hands. B opens your bag. V toggles the flight line.</p>' +
+      '<p>Drag to aim or use the arrow keys. A and D adjust lean. F switches between backhand and forehand. B opens your bag. V toggles the flight line.</p>' +
         '<p>Hold Space to build power. Release when the bar turns gold for a perfect throw. Hold longer and power stays at 100%, but aim and tilt drift. Esc cancels the throw.</p>' +
         '<p>The arrow points downwind. Expect more turn into a headwind and earlier fade with a tailwind. Crosswinds lift the underside or push the top down. Kevin feels half the wind, even on putts.</p>' +
         '<p>Inside ' +
@@ -696,7 +694,7 @@ window.onkeydown = (e) => {
       if (!e.repeat) menu('bag');
       return;
     case 'KeyF':
-      if (!e.repeat) plan.style = plan.style === 'RHBH' ? 'RHFH' : 'RHBH';
+      if (!e.repeat) plan.style = switchStyle(plan.style);
       break;
     case 'KeyV':
       if (!e.repeat) preview = !preview;

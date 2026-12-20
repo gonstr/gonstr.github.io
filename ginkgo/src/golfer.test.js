@@ -214,7 +214,8 @@ test.each(['RHBH', 'RHFH', 'PUTT'])('David mirrors the %s grip around the releas
   const left = rig('practice').pose;
   const grip = (pose, time) => {
     const hand = new Vector3();
-    pose(new Vector3(), 0, { style, lean: 12, pitch: 5, power: 100 }, 1, 1, time, hand, 1);
+    const motion = pose === left ? style.replace('RH', 'LH') : style;
+    pose(new Vector3(), 0, { style: motion, lean: pose.throwSide * 12, pitch: 5, power: 100 }, 1, 1, time, hand, 1);
     return hand;
   };
   for (const time of [0, 0.25, RELEASE, 0.6]) {

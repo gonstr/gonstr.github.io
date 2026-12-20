@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { isForehand } from './flightPath';
 import motion from './throws.json';
 
 const V = (...args) => new T.Vector3(...args);
@@ -588,13 +589,13 @@ export function createGolfer(scene, group, outfit = 'player') {
       stance = 0;
       return puttPose(origin, yaw, settings, idle, charge, time, hand);
     }
-    const fore = settings.style === 'RHFH';
+    const fore = isForehand(settings.style);
     stance = T.MathUtils.damp(stance, fore ? 1 : 0, 14, delta);
     const [flex, offFlex, rightKnee, leftKnee, spread, wristHeight, elbowOut] = sample(fore, charge, time);
     const drive = ease(time / RELEASE);
     const wind = charge * (1 - drive);
     const follow = ease((time - RELEASE) / 0.39);
-    const lean = (settings.lean * pi) / 180;
+    const lean = (throwSide * settings.lean * pi) / 180;
     const strength = 0.52 + (0.48 * settings.power) / 100;
     root.translateX(-0.52 * throwSide);
     // In the throwing frame forward is -Z. A positive turn points the

@@ -6,7 +6,7 @@ import { practice as storyPractice } from './practice';
 import * as T from 'three';
 import { createPhysics } from './physics';
 import { bag, ground, launch, stanceHeight } from './course';
-import { spinDirection } from './flightPath';
+import { isForehand, shotSpin } from './flightPath';
 
 import { homeward as storyEnding } from './homeward';
 import { landscape, courseForest } from './landscape';
@@ -450,7 +450,7 @@ export function renderFairway(host, pin, hole, finish, options) {
     const time = start === null ? 0 : Math.max(0, (now - start) / 1000);
     const delta = T.MathUtils.clamp((now - previous) * 0.001, 0, 0.1);
     previous = now;
-    const spin = spinDirection(settings.style) === 'cw' ? 1 : -1;
+    const spin = shotSpin(settings);
     const yaw = (-settings.aim * pi) / 180;
     team?.idle(idle);
     pair?.idle(idle, computer, paired ? lieNow : null, delta);
@@ -529,7 +529,7 @@ export function renderFairway(host, pin, hole, finish, options) {
       const uphill = T.MathUtils.smoothstep(settings.pitch, 4, 16);
       const depth =
         (narrow ? 4.9 : 5.55) +
-        (settings.style === 'RHFH' ? 0 : 0.9) +
+        (isForehand(settings.style) ? 0 : 0.9) +
         1.2 * overlook +
         1.45 * uphill;
       cameraDepth = T.MathUtils.damp(cameraDepth ?? depth, depth, 14, delta);

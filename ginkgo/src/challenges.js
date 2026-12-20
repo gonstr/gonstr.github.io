@@ -1,3 +1,4 @@
+import { isForehand, releaseAngle, shotSpin } from './flightPath';
 import { bag, defaults, holes } from './course';
 
 // Angles are relative to spin. A negative bank is hyzer with either hand.
@@ -113,8 +114,8 @@ export function teeDisc(index, previous = defaults.disc) {
 
 export function flightFacts({ settings: s, points, airCount = points.length }) {
   if (s.style === 'PUTT') return null;
-  const fore = s.style === 'RHFH',
-    sign = fore ? -1 : 1;
+  const fore = isForehand(s.style),
+    sign = shotSpin(s);
   const rad = (s.aim * Math.PI) / 180;
   const start = points[0];
   let min = 90,
@@ -149,7 +150,7 @@ export function flightFacts({ settings: s, points, airCount = points.length }) {
   return {
     fore,
     disc: bag[s.disc],
-    angle: s.lean * sign,
+    angle: releaseAngle(s),
     pitch: s.pitch,
     min,
     max,

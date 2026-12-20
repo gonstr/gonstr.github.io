@@ -1,3 +1,4 @@
+import { styleForFade } from '../src/flightPath';
 import { golfers, next, playerTarget } from '../src/localRound';
 import { longPuttDistance, stance, distance, tee, bag, clamp, simulate, aimPutt } from '../src/course';
 
@@ -58,7 +59,7 @@ function findLine(h, lie, base, backhand) {
       const s = {
         ...base,
         disc: d > 80 ? 6 : 3,
-        style: backhand || offset >= 0 ? 'RHBH' : 'RHFH',
+        style: styleForFade(base.leftHanded, !backhand && offset < 0),
         aim: base.aim + offset,
         power,
       };
@@ -89,7 +90,7 @@ function findLine(h, lie, base, backhand) {
 export function playerStance(id, h, lie) {
   const { puttRange, speed, effects } = roster[id];
   return {
-    ...stance(h, lie, undefined, puttRange),
+    ...stance(h, lie, undefined, puttRange, effects?.leftHanded ? { leftHanded: true } : undefined),
     ...(effects?.windFactor && { windFactor: effects.windFactor }),
     ...(effects?.champLuck && { champLuck: effects.champLuck }),
     player: id,
@@ -106,20 +107,21 @@ export function botShot(id, h, p, random = Math.random) {
     const error = Math.min(1.9, d / 10 + Math.max(0, d - 5) * 0.08) / roster[id].putting;
     return {
       ...aimPutt(h, lie, scatter() * error, scatter() * error * 0.65, roster[id].puttRange),
+      ...(base.leftHanded && { leftHanded: true }),
       player: id,
     };
   }
   let plan;
   if (!p.shots && id === 0 && [3, 9, 14].includes(n) && !p.retry) {
     // Big, high backhands, never more than three in a round.
-    const [aim, pitch, power] = n === 3 ? [25, 38, 100] : n === 9 ? [23, 29, 85] : [28, 28, 99];
-    plan = { ...base, disc: 8, lean: -23, aim, pitch, power: powerFor(id, 8, power) };
+    const [aim, pitch, power] = n === 3 ? [-42, 35, 100] : n === 9 ? [-23, 29, 85] : [-28, 28, 99];
+    plan = { ...base, disc: 8, lean: 23, aim, pitch, power: powerFor(id, 8, power) };
   } else if (!p.shots && !(id === 1 && lines[n - 1][1] && n !== 5)) {
-    const [disc, fore, aim, rise, power] = lines[n - 1];
+    const [disc, fadeRight, aim, rise, power] = lines[n - 1];
     plan = {
       ...base,
       disc,
-      style: fore ? 'RHFH' : 'RHBH',
+      style: styleForFade(base.leftHanded, fadeRight),
       aim: base.aim + aim,
       pitch: base.pitch + rise,
       power: powerFor(id, disc, power),

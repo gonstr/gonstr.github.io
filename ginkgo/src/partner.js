@@ -1,3 +1,4 @@
+import { styleForFade } from './flightPath';
 import { david, matchFor } from './matches';
 import { longPuttDistance, aimPutt, distance, simulate, stance, tee } from './course';
 
@@ -149,9 +150,9 @@ function afterShot(entry, shot, bot, hole, roll) {
 // Local knowledge: disc, hand, aim and pitch offsets, power for the usual
 // landing zones. The actual lie, flight, collisions and putts decide the score.
 const routes = {
-  4: [[3, 'RHBH', 0, 10, 75]],
-  5: [[0, 'RHFH', 0, 0, 70]],
-  6: [[7, 'RHFH', 0, 6, 75]],
+  4: [[3, 'LHFH', 0, 10, 75]],
+  5: [[0, 'LHBH', 0, 0, 70]],
+  6: [[7, 'LHBH', 0, 6, 75]],
   9: [[3, 'RHFH', 0, -3, 90]],
   10: [[7, 'RHBH', 0.5, 4, 80]],
   11: [[3, 'RHFH', 0, 1, 75]],
@@ -175,13 +176,14 @@ const routes = {
 
 export function chooseThrow(h, partner, random = Math.random, rethrowHole) {
   const lie = partner.last?.end || tee;
-  const base = stance(h, lie);
+  const effects = matchFor(h.n) === david ? { leftHanded: true } : undefined;
+  const base = stance(h, lie, undefined, undefined, effects);
   const scatter = () => random() + random() - 1;
   const d = distance(h, lie);
   if (base.style === 'PUTT') {
     // Leave tap-ins alone. Longer attempts vary in both line and height.
     const error = Math.min(1.85, d / 10 + Math.max(0, d - 5) * 0.085);
-    return aimPutt(h, lie, scatter() * error, scatter() * error * 0.65);
+    return aimPutt(h, lie, scatter() * error, scatter() * error * 0.65, undefined, effects);
   }
   // Vary the release, leaving the actual trees and terrain to decide the miss.
   function release(plan) {
@@ -195,23 +197,23 @@ export function chooseThrow(h, partner, random = Math.random, rethrowHole) {
     };
   }
   if (matchFor(h.n) === david && !partner.throws) {
-    // Send Aurora over the right canopy and let it sweep back onto the green.
+    // Send Aurora over the left canopy and let it sweep back onto the green.
     if (h.n === '3')
       return {
         ...base,
         disc: 8,
-        style: 'RHBH',
-        lean: -23 + scatter() * 3,
-        aim: 25 + scatter() * 5,
-        pitch: 38 + scatter() * 2,
+        style: 'LHBH',
+        lean: 23 + scatter() * 3,
+        aim: -42 + scatter() * 5,
+        pitch: 35 + scatter() * 2,
         power: 100,
       };
-    // Rehearsed forehand putter lines. These still fly through the physics world.
+    // Rehearsed backhand putter lines. These still fly through the physics world.
     if (h.n === '5')
-      return { ...base, disc: 0, style: 'RHFH', lean: 0, aim: -2.2, pitch: 9.17578125, power: 65 };
+      return { ...base, disc: 0, style: 'LHBH', lean: 0, aim: -2.2, pitch: 9.17578125, power: 65 };
     if (h.n === '7') {
       const offset = random() < 0.5 ? 3 : 4;
-      return { ...base, disc: 7, style: 'RHBH', aim: base.aim + offset, pitch: base.pitch + 12, power: 75 };
+      return { ...base, disc: 7, style: 'LHFH', aim: base.aim + offset, pitch: base.pitch + 12, power: 75 };
     }
     const [disc, style, aim, pitch, power] = routes[h.n][0];
     if (h.n === rethrowHole) {
@@ -240,7 +242,8 @@ export function chooseThrow(h, partner, random = Math.random, rethrowHole) {
   const trees = h.trees.filter((t) => distance(lie, t) < Math.min(d + 5, 90));
   for (const angle of [0, 7, -7, 18, -18, 36, -36, 65, -65]) {
     for (const power of [32, 50, 66, 85]) {
-      const s = { ...base, disc: 3, power, aim: base.aim + angle, style: angle < 0 ? 'RHFH' : 'RHBH' };
+      const style = styleForFade(base.leftHanded, angle < 0);
+      const s = { ...base, disc: 3, power, aim: base.aim + angle, style };
       const { points } = simulate(h, s, lie);
       const score = distance(h, points.at(-1)) + 0.03 * Math.abs(angle);
       if (score >= best) continue;

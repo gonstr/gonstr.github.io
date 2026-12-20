@@ -1,3 +1,4 @@
+import { isForehand, releaseAngle, switchStyle } from './flightPath';
 import { windLabel, withWind } from './wind';
 import { david, invitationFor, matchFor } from './matches';
 import { playerCheckpoint, rethrowPlayer, planRethrow, chooseThrow, finishThrow, partnerAtTee, nextStarter, holed } from './partner';
@@ -688,7 +689,7 @@ export function Round({ onMenu, saved, taby, bests, setBests, lineup, online, sp
     [hole, lie, settings, idlePreview],
   );
   const { lean, power, style, disc, aim, pitch } = settings;
-  const angle = style === 'RHBH' ? lean : -lean;
+  const angle = releaseAngle(settings);
   const update = (patch) => setSettings((s) => ({ ...s, ...patch }));
   useEffect(() => {
     loadPhysics()
@@ -716,7 +717,7 @@ export function Round({ onMenu, saved, taby, bests, setBests, lineup, online, sp
   }
   function changeStyle() {
     if (lean) showAngles();
-    if (!putt) update({ style: style === 'RHBH' ? 'RHFH' : 'RHBH' });
+    if (!putt) update({ style: switchStyle(style) });
   }
   useEffect(() => {
     if (!loaded) return;
@@ -1339,7 +1340,6 @@ export function Round({ onMenu, saved, taby, bests, setBests, lineup, online, sp
                   </small>
                   <small className="wind-reading">
                     {windLabel(hole.wind, computer ? partnerAim : aim)}
-                    {!computer && settings.windFactor === 0.5 && <b>Wind Read ½×</b>}
                   </small>
                 </span>
               </button>
@@ -1482,8 +1482,8 @@ export function Round({ onMenu, saved, taby, bests, setBests, lineup, online, sp
                 )}
                 {(ready || charging) && !putt && (
                   <button disabled={busy} onClick={changeStyle} title="Switch throwing style · F">
-                    <span className="style-name">{style === 'RHBH' ? 'Backhand' : 'Forehand'}</span>
-                    <span className="compact">{style === 'RHBH' ? 'BH' : 'FH'}</span>
+                    <span className="style-name">{isForehand(style) ? 'Forehand' : 'Backhand'}</span>
+                    <span className="compact">{isForehand(style) ? 'FH' : 'BH'}</span>
                     <kbd>F</kbd>
                   </button>
                 )}

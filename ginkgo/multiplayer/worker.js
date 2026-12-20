@@ -1,4 +1,5 @@
 import { DurableObject } from 'cloudflare:workers';
+import { STYLES } from '../src/flightPath';
 import { holes, bag, distance } from '../src/course';
 import { tabyTargets } from '../src/taby';
 import { golfers, startLocal, recordLocal, takeMulligan, advanceLocal } from '../src/localRound';
@@ -17,7 +18,7 @@ const send = (ws, data) => {
 const fail = (ws, error) => send(ws, { error });
 const tokenOf = (ws) => ws.deserializeAttachment()?.token;
 function validPlan(s) {
-  return s && ['RHBH', 'RHFH', 'PUTT'].includes(s.style) &&
+  return s && (s.style === 'PUTT' || STYLES.includes(s.style)) &&
     Number.isInteger(s.disc) && s.disc >= 0 && s.disc < bag.length &&
     finite(s.aim, 100000) && finite(s.lean, 50) && finite(s.pitch, 60) &&
     finite(s.power, 100) && s.power >= 0 && (!s.straddle || (position(s.straddle) && finite(s.straddle.side, 1)));
