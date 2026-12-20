@@ -192,7 +192,7 @@ export function putting(h, lie, range = 18) {
   return distance(h, lie) <= range;
 }
 // Preserve the easy rhythm inside 5 m. The sweep keeps speeding up through
-// the longest playable putt, including Maxi's extra three metres.
+// 21 m, then cap the sweep speed for longer putts.
 const puttDifficulty = (meters) => clamp((meters - 5) / 13, 0, 1);
 export const puttSweep = (meters) => 1060 - (420 / 13) * clamp(meters - 2, 0, 19);
 
@@ -228,7 +228,7 @@ export function aimPutt(h, lie, horizontal, vertical, range, effects) {
 }
 export function powerTarget(h, lie, putt = putting(h, lie)) {
   return putt
-    ? clamp(Math.round(distance(h, lie) / 0.28), 9, 82)
+    ? clamp(Math.round(distance(h, lie) / 0.28), 9, 100)
     : clamp(
         Math.round(distance(h, lie) / 1.11 + 2 * Math.max(0, ground(h, h.x, h.z) - ground(h, lie.x, lie.z))),
         18,
@@ -343,7 +343,7 @@ export function releaseThrow(settings, elapsedMs, random = Math.random) {
 }
 
 export function isPerfect(shot) {
-  return shot.power === 100 && !shot.late && shot.style !== 'PUTT';
+  return shot.power === 100 && !shot.late && !shot.slip && shot.style !== 'PUTT';
 }
 
 export function launch(h, s, lie) {
@@ -362,6 +362,8 @@ export function launch(h, s, lie) {
   return {
     mold: perfect && s.forest ? { ...mold, glide: mold.glide + 1 } : mold,
     putt,
+    windX: (h.wind?.x ?? 0) * (s.windFactor ?? 1),
+    windZ: (h.wind?.z ?? 0) * (s.windFactor ?? 1),
     dx,
     dz,
     speed,
@@ -386,16 +388,21 @@ export function air(f, v, t) {
     const horizontal = Math.hypot(v.x, v.z);
     const ratio = horizontal / Math.hypot(f.velocity.x, f.velocity.z);
     const drag = f.puttDrag * horizontal;
+    const headwind = -(f.windX * f.dx + f.windZ * f.dz);
     const lift = clamp((ratio - 0.42) / 0.18, 0, 1);
     return {
-      x: -drag * v.x,
-      y: lift * (9.81 - f.puttDrop * ratio ** 2) - drag * v.y,
-      z: -drag * v.z,
+      x: -drag * v.x + 0.085 * f.windX,
+      y: lift * (9.81 - f.puttDrop * ratio ** 2) - drag * v.y + 0.075 * headwind,
+      z: -drag * v.z + 0.085 * f.windZ,
       bank: 0,
     };
   }
   const { speed, glide, turn, fade } = f.mold;
-  const horizontal = Math.hypot(v.x, v.z);
+  // Stability and drag depend on airspeed. A headwind keeps the disc
+  // turning for longer, while a tailwind brings the fade forward.
+  const vx = v.x - f.windX, vz = v.z - f.windZ;
+  const horizontal = Math.hypot(vx, vz);
+  const groundSpeed = Math.hypot(v.x, v.z);
   const cruise = 11 + speed * 1.16;
   const ratio = horizontal / cruise;
   const fast = clamp((ratio - 0.62) * 1.5, 0, 1);
@@ -417,17 +424,26 @@ export function air(f, v, t) {
   // forward motion, especially on long downhill glides.
   const sink = clamp((-v.y - 1.85) / 4, 0, 1);
   const drag = (0.0065 + f.climbDrag * clamp(v.y / 3, 0, 1)) * horizontal + 0.16 * sink;
+  // A positive bank lowers the right rim. Air travelling right catches
+  // the underside, while air travelling left presses on the top plate.
+  const cross = (f.windX * v.z - f.windZ * v.x) / Math.max(groundSpeed, 1);
+  const plate = cross * Math.sin(tilt);
   const lift = clamp(
     8.7 +
       (glide - 4) * 0.24 +
-      (horizontal - 19) * 0.107 -
+      (groundSpeed - 19) * 0.107 -
       t * 0.19 -
       0.55 * (1 - fast) -
       4 * (1 - Math.cos(tilt)),
     0,
     9.71,
   );
-  return { x: turnRate * v.z - v.x * drag, y: lift - v.y * 0.19, z: -turnRate * v.x - v.z * drag, bank };
+  return {
+    x: turnRate * vz - vx * drag,
+    y: lift - v.y * 0.19 + plate * 0.55,
+    z: -turnRate * vx - vz * drag,
+    bank,
+  };
 }
 export function simulate(h, s, lie = tee) {
   const f = launch(h, s, lie),

@@ -3,7 +3,7 @@
   background: linear-gradient(#081f20ce, #091e19f5), url('./golf-menu.svg') center / cover;
 }
 .local-picker section {
-  width: min(94vw, 1020px);
+  width: min(96vw, 1400px);
   position: relative;
   z-index: 2;
   margin: 24px 0;
@@ -18,7 +18,7 @@
   margin: 0 0 22px;
 }
 .local-picker .local-back { margin-left: -10px; }
-.golfers { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+.golfers { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 14px; }
 .local-picker .golfers button {
   padding: 0 17px 18px;
   display: flex;
@@ -54,7 +54,7 @@
 }
 [aria-pressed=true] .portrait b { background: var(--accent); color: #102c29; }
 .local-picker .golfers button:hover:enabled { background: #2c4c41; }
-.golfers strong { font: 30px Georgia, serif; color: var(--accent); }
+.golfers strong { font: clamp(20px, 1.9vw, 30px) Georgia, serif; color: var(--accent); }
 .golfers small { margin-bottom: 10px; }
 .golfers button > span:not(.portrait, .player-perks) { display: flex; justify-content: space-between; gap: 5px; font-size: 13px; }
 .player-perks {
@@ -108,6 +108,9 @@
 .local-scores tfoot { color: var(--sage); font-weight: 650; }
 .flight-game .local-summary { max-width: 560px; text-align: center; }
 .local-summary button { margin-top: 16px; }
+@media (max-width: 1160px) {
+  .golfers { grid-template-columns: repeat(3, 1fr); }
+}
 @media (max-width: 800px) {
   .golfers { grid-template-columns: repeat(2, 1fr); gap: 8px; }
   .local-picker .golfers button { padding: 0 12px 12px; }

@@ -48,7 +48,8 @@ export function portraits(roster) {
   renderer.setSize(440, 340);
   const camera = new T.OrthographicCamera(-0.56, 0.56, 0.43, -0.43, 0.01, 8);
   camera.position.set(0, 1.49, 3);
-  const images = roster.map((r, i) => {
+  const angles = { practice: 0.45, maxi: -0.88, partner: -0.41, player: 0.32, kevin: 0.18, paul: -0.3 };
+  const images = roster.map((r) => {
     const scene = new T.Scene();
     const key = new T.DirectionalLight(0xffebce, 2.1);
     key.position.set(-3, 5, 4);
@@ -63,7 +64,7 @@ export function portraits(roster) {
       },
       r.model,
     );
-    model.walk(point(), Math.PI + [0.45, -0.88, -0.41, 0.32][i], 0, 0, 0, 0, 0);
+    model.walk(point(), Math.PI + (angles[r.model] ?? 0), 0, 0, 0, 0, 0);
     renderer.render(scene, camera);
     return renderer.domElement.toDataURL();
   });

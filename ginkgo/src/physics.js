@@ -207,7 +207,9 @@ export function createPhysics(h, random = Math.random) {
     }
   }
   let disc, flight, lie, shot, hit, rest, step, brush, lastSound;
+  let firstTree;
   function resetFlight(settings, origin) {
+    firstTree = null;
     if (disc) world.removeRigidBody(disc);
     lie = origin;
     flight = launch(h, settings, lie);
@@ -236,6 +238,21 @@ export function createPhysics(h, random = Math.random) {
     step = 0;
     brush = 0;
     lastSound = -30;
+  }
+  // Bias the first tree kick toward the local fairway without adding speed.
+  // Leave a rebound alone if it is already heading back at a better angle.
+  function champLuck() {
+    const p = disc.translation();
+    const offset = center(h, p.z) - p.x;
+    const v = disc.linvel();
+    const speed = Math.hypot(v.x, v.z);
+    const target = Math.min(speed * 0.65, Math.abs(offset) * 1.5);
+    if (Math.abs(offset) < 0.5 || speed < 0.5 || v.x * Math.sign(offset) >= target) return;
+    if (random() >= shot.settings.champLuck) return;
+    v.x = Math.sign(offset) * target;
+    v.z = Math.sign(v.z) * Math.min(Math.abs(v.z), Math.sqrt(speed * speed - target * target));
+    disc.setLinvel(v, true);
+    shot.champLuck = true;
   }
   function tick(sound) {
     if (shot.result) return;
@@ -267,8 +284,17 @@ export function createPhysics(h, random = Math.random) {
       const type = surfaces.get(one) || surfaces.get(two);
       if (!type) return;
       if (type === 'brush') brush = Math.max(0, brush + (enter ? 1 : -1));
-      if (!enter) return;
+      // Let Rapier resolve the impact before adjusting the outgoing velocity.
+      if (!enter) {
+        if (firstTree === one || firstTree === two) {
+          firstTree = null;
+          champLuck();
+        }
+        return;
+      }
       if (type === 'trunk' || type === 'branch') {
+        if (shot.treeDistance == null && shot.settings.champLuck)
+          firstTree = surfaces.has(one) ? one : two;
         shot.tree ??= treeIds.get(one) || treeIds.get(two);
         shot.treeDistance ??= distance(lie, disc.translation());
       }

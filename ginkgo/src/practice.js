@@ -42,11 +42,11 @@ export function practice(scene, group, hole) {
       .addScaledVector(behind, 0.93);
     feet.y = ground(hole, feet.x, -feet.z);
     const yaw = angle + (side * Math.PI) / 2;
-    const origin = new T.Vector3(0.235, 0, -1.095).applyAxisAngle(up, yaw).add(feet);
+    const origin = new T.Vector3(-0.235, 0, -1.095).applyAxisAngle(up, yaw).add(feet);
     const lie = feet
       .clone()
       .addScaledVector(across, -side * 0.51)
-      .addScaledVector(behind, side * 0.18);
+      .addScaledVector(behind, -side * 0.18);
     lie.y = ground(hole, lie.x, -lie.z) + 0.018;
     return { feet, yaw, origin, lie };
   });

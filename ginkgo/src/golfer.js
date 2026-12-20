@@ -58,14 +58,18 @@ export function createGolfer(scene, group, outfit = 'player') {
   const hip = joint(root, 'pelvis');
   const spine = joint(hip, 'spine', 0, 0.165);
   const head = joint(spine, 'head', 0, 0.523, -0.028);
+  const paul = outfit === 'paul';
+  const kevin = outfit === 'kevin';
   const maxi = outfit === 'maxi';
   const partner = outfit === 'partner';
+  // David uses the practice model in both solo and multiplayer rounds.
+  const throwSide = outfit === 'practice' ? -1 : 1;
   const practice = outfit !== 'player';
   const cream = 0xffedc3,
-    skin = 0xeaa168,
-    jacketColor = maxi ? 0x146ad3 : partner ? 0x65703d : practice ? 0x8898aa : 0xf8661a,
-    trim = maxi ? 0x141a25 : partner ? 0x343927 : practice ? 0x243249 : 0xd34914,
-    trousers = 0x191922,
+    skin = paul ? 0xcb8552 : 0xeaa168,
+    jacketColor = paul ? 0xfa419e : kevin ? 0x293344 : maxi ? 0x146ad3 : partner ? 0x65703d : practice ? 0x8898aa : 0xf8661a,
+    trim = paul ? 0xc82277 : kevin || maxi ? 0x141a25 : partner ? 0x343927 : practice ? 0x243249 : 0xd34914,
+    trousers = paul ? 0x101013 : 0x191922,
     pink = 0xff69a6,
     gold = 0xdba042,
     hair = 0x653721,
@@ -144,7 +148,7 @@ export function createGolfer(scene, group, outfit = 'player') {
       const front = Math.abs(u - width / 2) < 4;
       let color = front ? 0x92321b : y < -0.059 ? 0xd34914 : jacketColor;
       if (y > 0.014 && Math.abs(dx) < 0.016) color = pink;
-      if (practice) color = front || y < -0.059 ? trim : jacketColor;
+      if (practice) color = (front && (!paul || y > 0.2)) || y < -0.059 ? trim : jacketColor;
       const offset = (v * width + u) * 4;
       pixels[offset] = color >> 16;
       pixels[offset + 1] = color >> 8;
@@ -163,7 +167,27 @@ export function createGolfer(scene, group, outfit = 'player') {
   coat.material = new T.MeshToonMaterial({ map: pattern });
   part(hip, trousers, 0, -0.047, 0, 0.202, 0.128, 0.153);
   const band = new T.CylinderGeometry(1, 1, 1, 32);
-  if (maxi) {
+  if (paul) {
+    // Folded polo collar and a short button placket.
+    const box = new T.BoxGeometry();
+    for (const side of [-1, 1]) {
+      const collar = part(spine, 0xff70b7, 0.061 * side, 0.344, -0.127, 0.099, 0.064, 0.025, box);
+      collar.rotation.set(-0.32, -side * 0.4, -side * 0.57);
+    }
+    for (const y of [0.298, 0.253]) part(spine, cream, 0, y, -0.166, 0.008, 0.008, 0.005);
+    part(spine, ink, -0.102, 0.24, -0.146, 0.03, 0.009, 0.005).rotation.z = -0.32;
+    part(hip, 0x18171a, 0, -0.061, 0, 0.22, 0.021, 0.175, band);
+  } else if (kevin) {
+    // A folded hood, wide collar and the two straps of his disc bag.
+    part(spine, jacketColor, 0, 0.335, 0.135, 0.202, 0.154, 0.112);
+    part(spine, trim, 0, 0.41, 0.095, 0.173, 0.085, 0.103);
+    for (const side of [-1, 1]) {
+      part(spine, jacketColor, side * 0.08, 0.36, -0.087, 0.066, 0.109, 0.065).rotation.z = -side * 0.65;
+      part(spine, trim, side * 0.154, 0.244, -0.09, 0.035, 0.162, 0.043).rotation.z = -side * 0.15;
+    }
+    part(spine, 0xdb4945, -0.084, 0.205, -0.144, 0.029, 0.029, 0.009);
+    part(spine, cream, -0.084, 0.205, -0.153, 0.009, 0.024, 0.003).rotation.z = 0.65;
+  } else if (maxi) {
     // Two-tone hood and small reflective chevrons on the left chest.
     part(spine, jacketColor, 0, 0.35, 0.138, 0.199, 0.133, 0.103);
     part(spine, trim, 0, 0.419, 0.137, 0.177, 0.079, 0.085);
@@ -238,7 +262,34 @@ export function createGolfer(scene, group, outfit = 'player') {
   part(head, practice ? 0x602c24 : 0x994735, 0, 0, 0, 1, 1, 1, mouth);
   const tail = joint(head, 'ponytail', 0, -0.061, 0.164);
   if (practice) {
-    if (maxi) {
+    if (paul || kevin) {
+      const cap = 0x171822;
+      part(head, 0x50382d, 0, 0.013, 0.071, 0.133, 0.077, 0.087);
+      part(head, cap, 0, 0.082, 0, 0.154, 0.134, 0.161);
+      part(head, cap, 0, 0.074, 0, 0.154, 0.043, 0.162, band);
+      part(head, cap, 0, 0.039, -0.178, 0.149, 0.012, 0.122).rotation.x = -0.09;
+      part(head, cap, 0, 0.214, 0, 0.015, 0.01, 0.015);
+      if (paul) {
+        // A small embroidered patch on the front panel.
+        part(head, cream, 0, 0.095, -0.161, 0.062, 0.022, 0.005);
+        part(head, cap, 0, 0.095, -0.165, 0.052, 0.015, 0.003);
+        for (const x of [-0.023, 0, 0.023])
+          part(head, cream, x, 0.095, -0.168, 0.008, 0.012, 0.003).rotation.z = -0.38;
+      } else {
+        // Face the letter out from the front panel, towards local -Z.
+        const badge = group(head, 0, 0.094, -0.164);
+        badge.name = 'Cap K';
+        badge.rotation.y = pi;
+        const bar = new T.BoxGeometry();
+        part(badge, 0xffffff, -0.021, 0, 0, 0.014, 0.069, 0.005, bar);
+        for (const side of [-1, 1]) {
+          part(badge, 0xffffff, 0.005, side * 0.015, 0, 0.054, 0.014, 0.005, bar).rotation.z = side * 0.74;
+        }
+        part(head, ink, 0, -0.013, -0.15, 0.019, 0.005, 0.005);
+        part(head, trim, -0.154, 0.062, -0.04, 0.028, 0.072, 0.042, bar);
+        part(head, 0x33333c, -0.169, 0.014, -0.036, 0.031, 0.03, 0.037);
+      }
+    } else if (maxi) {
       const cap = 0x332a2a;
       part(head, cap, 0, 0.073, 0.004, 0.151, 0.14, 0.159);
       part(head, cap, 0, 0.051, 0.006, 0.151, 0.038, 0.16, band);
@@ -263,11 +314,29 @@ export function createGolfer(scene, group, outfit = 'player') {
           [x * 1.08 + 0.008, -0.062 + Math.abs(x) * 0.18, z + 0.015],
         ]);
       }
-    } else if (!maxi) {
+    } else if (!maxi && !kevin && !paul) {
       part(head, ink, 0, -0.012, -0.148, 0.047, 0.009, 0.009);
     }
     for (const side of [-1, 1]) {
       part(head, skin, 0.122 * side, -0.026, 0, 0.023, 0.034, 0.02);
+      if (paul) {
+        part(head, ink, side * 0.053, -0.021, -0.126, 0.013, 0.019, 0.009);
+        part(head, chestnut, side * 0.056, 0.01, -0.125, 0.033, 0.008, 0.009).rotation.z = side * 0.11;
+        part(head, chestnut, side * 0.122, 0.02, -0.045, 0.013, 0.033, 0.018);
+        continue;
+      }
+      if (kevin) {
+        part(head, ink, 0.053 * side, -0.021, -0.126, 0.012, 0.019, 0.009);
+        part(head, chestnut, 0.055 * side, 0.01, -0.125, 0.03, 0.005, 0.008);
+        const rim = new T.CatmullRomCurve3([
+          V(-0.05, 0.023, 0), V(0, 0.029, 0), V(0.05, 0.023, 0),
+          V(0.043, -0.026, 0), V(0, -0.032, 0), V(-0.043, -0.026, 0),
+        ], true);
+        part(head, 0x211d22, side * 0.061, -0.021, -0.14, 1, 1, 1,
+          new T.TubeGeometry(rim, 32, 0.004, 6, true)).rotation.y = -side * 0.22;
+        part(head, ink, side * 0.12, -0.006, -0.065, 0.005, 0.006, 0.07).rotation.y = side * 0.14;
+        continue;
+      }
       if (partner || maxi) {
         part(head, ink, 0.053 * side, -0.021, -0.126, 0.012, 0.02, 0.009);
         lock(head, maxi ? 0xb18855 : 0xe7bf74, 0.022, [
@@ -365,11 +434,11 @@ export function createGolfer(scene, group, outfit = 'player') {
       ],
       1.12,
     );
-    part(knee, 0x22222b, 0, -0.36, 0, 0.069, 0.046, 0.076, band);
+    part(knee, paul ? trousers : 0x22222b, 0, -0.36, 0, 0.069, 0.046, 0.076, band);
     // White low tops with a flat sole, toe cap and laces.
-    part(ankle, practice ? trim : 0xfafafa, 0, 0.009, -0.041, 0.081, 0.082, 0.143);
-    part(ankle, practice ? trim : 0xfafafa, 0, -0.012, -0.143, 0.081, 0.05, 0.088);
-    part(ankle, practice ? ink : 0xe5e6ec, 0, -0.056, -0.061, 0.087, 0.046, 0.176, band);
+    part(ankle, practice && !paul ? trim : 0xfafafa, 0, 0.009, -0.041, 0.081, 0.082, 0.143);
+    part(ankle, practice && !paul ? trim : 0xfafafa, 0, -0.012, -0.143, 0.081, 0.05, 0.088);
+    part(ankle, practice && !paul ? ink : 0xe5e6ec, 0, -0.056, -0.061, 0.087, 0.046, 0.176, band);
     for (let j = 0; j < 3; j++)
       part(ankle, 0xe0e3e8, 0, 0.077 - j * 0.013, -0.067 - j * 0.026, 0.048, 0.006, 0.007);
     legs.push({ thigh, knee, ankle });
@@ -400,17 +469,20 @@ export function createGolfer(scene, group, outfit = 'player') {
       ],
       1.07,
     );
-    if (maxi) {
+    if (maxi || paul) {
       const pos = sleeve.geometry.attributes.position;
       const colors = [];
       for (let i = 0; i < pos.count; i++) {
         const stripe = pos.getX(i) * side > 0 && Math.abs(pos.getZ(i)) < 0.045;
-        new T.Color(stripe ? trim : jacketColor).toArray(colors, 3 * i);
+        const y = pos.getY(i);
+        const polo = y < -0.235 ? skin : y < -0.21 ? trim : jacketColor;
+        new T.Color(paul ? polo : stripe ? trim : jacketColor).toArray(colors, 3 * i);
       }
       sleeve.geometry.setAttribute('color', new T.Float32BufferAttribute(colors, 3));
       sleeve.material = new T.MeshToonMaterial({ vertexColors: true });
     }
-    part(elbow, trim, 0, -0.285, 0, 0.058, 0.052, 0.061, band);
+    if (!paul) part(elbow, trim, 0, -0.285, 0, 0.058, 0.052, 0.061, band);
+    else if (side === -1) part(elbow, 0xffffff, 0, -0.272, 0, 0.059, 0.018, 0.062, band);
     part(wrist, skin, 0, -0.029, 0, 0.039, 0.065, 0.035);
     for (let k = 0; k < 4; k++) part(wrist, skin, (k - 1.5) * 0.017, -0.079, 0, 0.01, 0.034, 0.014);
     part(wrist, skin, -side * 0.032, -0.031, -0.027, 0.017, 0.045, 0.018);
@@ -436,8 +508,8 @@ export function createGolfer(scene, group, outfit = 'player') {
     const finish = T.MathUtils.clamp((time - RELEASE) / 0.12, 0, 1);
     const depth = 0.68 + 0.32 * charge;
     const rock = load * (1 - transfer);
-    const side = settings.straddle?.side || 0;
-    root.translateX(side ? -side * 0.22 : -0.235);
+    const side = (settings.straddle?.side || 0) * root.scale.x;
+    root.translateX(root.scale.x * (side ? -side * 0.22 : -0.235));
     root.translateZ(side ? 0.82 : 1.095);
     hip.position.set(
       0.035 * shift - 0.025 * rock,
@@ -479,6 +551,7 @@ export function createGolfer(scene, group, outfit = 'player') {
     line.x -= 0.045 * Math.sin(pi * swing);
     line.z += 0.065 * Math.sin(pi * swing);
     line.addScaledVector(V(0.018, 0.225, -0.05), 1 - (1 - finish) ** 2);
+    line.x *= root.scale.x;
     const local = spine.worldToLocal(line.applyAxisAngle(V(0, 1, 0), yaw).add(origin));
     solve(right.upper, right.elbow, local, V(1, -0.68, 0.32), 0.322, 0.405);
     // Open the hand toward the chains after separation.
@@ -486,9 +559,9 @@ export function createGolfer(scene, group, outfit = 'player') {
       const fingers = V(0, 0.72, -1)
         .normalize()
         .applyAxisAngle(V(0, 1, 0), yaw);
-      const localDirection = fingers.applyQuaternion(
-        right.elbow.getWorldQuaternion(new T.Quaternion()).invert(),
-      );
+      // Include the reflection when converting the follow-through to elbow space.
+      right.elbow.updateWorldMatrix(true, false);
+      const localDirection = fingers.transformDirection(right.elbow.matrixWorld.clone().invert());
       right.wrist.quaternion.slerp(new T.Quaternion().setFromUnitVectors(down, localDirection), ease(finish));
     }
     if (recover > 0) {
@@ -507,6 +580,8 @@ export function createGolfer(scene, group, outfit = 'player') {
   let stance = 0;
   function pose(origin, yaw, settings, idle, charge, time, hand, delta) {
     right.wrist.quaternion.identity();
+    // Mirror the rig and its world-space targets around the release line.
+    root.scale.x = throwSide;
     root.position.copy(origin);
     root.rotation.y = yaw;
     if (settings.style === 'PUTT') {
@@ -521,14 +596,17 @@ export function createGolfer(scene, group, outfit = 'player') {
     const follow = ease((time - RELEASE) / 0.39);
     const lean = (settings.lean * pi) / 180;
     const strength = 0.52 + (0.48 * settings.power) / 100;
-    root.translateX(-0.52);
+    root.translateX(-0.52 * throwSide);
     // In the throwing frame forward is -Z. A positive turn points the
     // chest left, putting a right-handed backhand's throwing shoulder forward.
     const back = 1 - stance;
-    root.translateX(0.19 * back);
+    root.translateX(0.19 * back * throwSide);
     root.translateZ(0.91 * back);
     const footSide = 1 - 2 * stance;
-    const crouch = 0.044 * (leftKnee + rightKnee);
+    // The plant foot skids first, then the knees absorb the drop and recover.
+    const skid = settings.slip ? ease((time - 0.32) / 0.15) * (1 - ease((time - 0.59) / 0.36)) : 0;
+    const stumble = settings.slip ? ease((time - RELEASE) / 0.16) * (1 - ease((time - 0.56) / 0.42)) : 0;
+    const crouch = 0.09 * stumble + 0.044 * (leftKnee + rightKnee);
     const plant = ease(time / (RELEASE * 0.63));
     const uncoil = ease((time - 0.07) / 0.46);
     const turnBack = 1.27 + 0.98 * charge * (1 - uncoil) - 1.37 * uncoil - 0.88 * follow;
@@ -542,11 +620,11 @@ export function createGolfer(scene, group, outfit = 'player') {
     hip.position.set(
       footSide * (0.054 * plant - 0.046 * wind),
       0.885 - crouch + 0.004 * Math.sin(idle * 2.5),
-      0.04 + 0.085 * wind - 0.12 * plant,
+      0.04 + 0.085 * wind - 0.12 * plant - 0.065 * stumble,
     );
     hip.rotation.y = pelvis;
     spine.rotation.set(
-      -0.11 - 0.09 * wind - 0.12 * drive - stance * 0.11,
+      -0.11 - 0.09 * wind - 0.12 * drive - stance * 0.11 - 0.21 * stumble,
       twist - pelvis,
       -lean - 0.13 * stance,
       'ZXY',
@@ -573,6 +651,10 @@ export function createGolfer(scene, group, outfit = 'player') {
         0.088 + lift,
         -side * footSide * (0.178 + 0.084 * back) + lift * 0.47,
       );
+      if (!trail) {
+        foot.z -= 0.14 * skid;
+        foot.x += side * 0.055 * skid;
+      }
       placeFoot(legs[i], side, foot, inv);
       ankle.rotateY(-side * 0.17 + back * (1.15 - 0.95 * follow) + stance * pelvis * 0.58);
       ankle.rotateX(-lift * 2.1);
@@ -587,7 +669,7 @@ export function createGolfer(scene, group, outfit = 'player') {
     const toSpine = (x, y, z) =>
       spine
         .worldToLocal(
-          V(x, y, z)
+          V(throwSide * x, y, z)
             .applyAxisAngle(V(0, 1, 0), yaw)
             .add(origin),
         )
@@ -626,6 +708,7 @@ export function createGolfer(scene, group, outfit = 'player') {
   // Travel in the rig's forward direction (-Z). Each heel stays planted for
   // half a stride, then follows a lifted return arc while the other leg bears weight.
   function walk(position, heading, stride, gait, sit, cuddle, idle, reach = null) {
+    root.scale.x = reach ? throwSide : 1;
     root.position.copy(position);
     root.rotation.y = heading;
     const wave = Math.sin(stride) * gait;
@@ -678,5 +761,5 @@ export function createGolfer(scene, group, outfit = 'player') {
     const target = spine.worldToLocal(grip);
     solve(arm.upper, arm.elbow, target, V(side * 0.78, -0.52, 0.4), 0.322, 0.405);
   }
-  return Object.assign(pose, { walk, root, reach });
+  return Object.assign(pose, { walk, root, reach, throwSide });
 }

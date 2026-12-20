@@ -376,7 +376,7 @@ export function renderFairway(host, pin, hole, finish, options) {
   let view;
   const terrain = (x, z) => ground(hole, x, z);
   function framePutt() {
-    view = puttView(origin, basket.position, camera, settings.straddle?.side || 1, terrain);
+    view = puttView(origin, basket.position, camera, settings.straddle?.side || pose.throwSide, terrain);
   }
   function configure(s, path, preview, lie, bot = false, playingTogether = bot) {
     if (playingTogether && together) pair ||= together(scene, group, hole, player);
@@ -484,7 +484,7 @@ export function renderFairway(host, pin, hole, finish, options) {
     const putting = settings.style === 'PUTT';
     if (putting && !moving) {
       // Tip the putter on the downstroke, returning to flat at release.
-      disc.rotateZ(-0.62 * T.MathUtils.smoothstep(1.36 - (hand.y - origin.y), 0, 0.64));
+      disc.rotateZ(-0.62 * pose.throwSide * T.MathUtils.smoothstep(1.36 - (hand.y - origin.y), 0, 0.64));
     }
     if (moving && p.rotation) {
       const q = p.rotation;
@@ -534,7 +534,7 @@ export function renderFairway(host, pin, hole, finish, options) {
         1.45 * uphill;
       cameraDepth = T.MathUtils.damp(cameraDepth ?? depth, depth, 14, delta);
       const base = vec(
-        narrow ? 0.06 : 0.48,
+        pose.throwSide * (narrow ? 0.06 : 0.48),
         (narrow ? 2.2 : 1.97) + 1.65 * overlook + ridge,
         cameraDepth,
       )

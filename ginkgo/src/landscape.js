@@ -344,13 +344,17 @@ function undergrowth(scene, h, rand, instances, grass, blooms) {
   const grassMaterial = new T.MeshLambertMaterial({ side: T.DoubleSide, vertexColors: true });
   grassMaterial.onBeforeCompile = (shader) => {
     shader.uniforms.breeze = wind;
+    shader.uniforms.windVelocity = { value: new T.Vector2(h.wind?.x ?? 0, -(h.wind?.z ?? 0)) };
     shader.vertexShader =
-      'uniform float breeze;\n' +
+      'uniform float breeze; uniform vec2 windVelocity;\n' +
       shader.vertexShader.replace(
         '#include <begin_vertex>',
         `
       #include <begin_vertex>
       float phase=dot(instanceMatrix[3].xz,vec2(.34,.68));
+      // Rotate the breeze into each randomly oriented tuft's local frame.
+      vec2 bend = vec2(dot(instanceMatrix[0].xz,windVelocity),dot(instanceMatrix[2].xz,windVelocity));
+      transformed.xz+=position.y*bend*(.08+.035*sin(breeze*1.4+phase));
       transformed.x+=position.y*.105*sin(breeze*.94+phase);
       transformed.z+=position.y*.026*cos(breeze*1.13+phase*.66);
     `,

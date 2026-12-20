@@ -3,14 +3,14 @@ import { practice, hillPractice } from './practice';
 import { Group, Vector3 } from 'three';
 import { createGolfer, RELEASE } from './golfer';
 
-function rig() {
+function rig(outfit) {
   const scene = new Group();
   const pose = createGolfer(scene, (parent, x = 0, y = 0, z = 0) => {
     const child = new Group();
     child.position.set(x, y, z);
     parent.add(child);
     return child;
-  });
+  }, outfit);
   return { scene, pose };
 }
 
@@ -207,4 +207,38 @@ test('David joins Anna and Tom only for the closing walk', () => {
   expect(pose.root.position.distanceTo(before)).toBeGreaterThan(3);
   pair.begin(null);
   expect(walkers()).toHaveLength(2);
+});
+
+test.each(['RHBH', 'RHFH', 'PUTT'])('David mirrors the %s grip around the release line', (style) => {
+  const right = rig().pose;
+  const left = rig('practice').pose;
+  const grip = (pose, time) => {
+    const hand = new Vector3();
+    pose(new Vector3(), 0, { style, lean: 12, pitch: 5, power: 100 }, 1, 1, time, hand, 1);
+    return hand;
+  };
+  for (const time of [0, 0.25, RELEASE, 0.6]) {
+    const expected = grip(right, time);
+    expected.x *= -1;
+    expect(grip(left, time).distanceTo(expected)).toBeLessThan(0.001);
+  }
+});
+
+test.each(['RHBH', 'RHFH'])('Kevin slips on the lead foot and recovers on %s', (style) => {
+  const { scene, pose } = rig('kevin');
+  expect(scene.getObjectByName('Cap K').children).toHaveLength(3);
+  const foot = scene.getObjectByName(style === 'RHFH' ? 'ankle-1' : 'ankle1');
+  const pelvis = scene.getObjectByName('pelvis');
+  const frame = (time, slip) => {
+    const grip = new Vector3();
+    pose(new Vector3(), 0, { style, slip, lean: 0, pitch: 5, power: 100 }, 0, 1, time, grip, 1);
+    return { foot: foot.getWorldPosition(new Vector3()), hip: pelvis.position.y, grip };
+  };
+  expect(frame(0.2, true).foot.distanceTo(frame(0.2, false).foot)).toBeLessThan(0.001);
+  expect(frame(RELEASE, true).grip.distanceTo(new Vector3(0, 1.36, 0))).toBeLessThan(0.01);
+  const skid = frame(0.55, true);
+  const steady = frame(0.55, false);
+  expect(skid.foot.z).toBeLessThan(steady.foot.z - 0.08);
+  expect(skid.hip).toBeLessThan(steady.hip - 0.07);
+  expect(frame(1, true).foot.distanceTo(frame(1, false).foot)).toBeLessThan(0.001);
 });

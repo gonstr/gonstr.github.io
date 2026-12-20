@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Täby • The Sunday Three</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#f9f6e6;background:#102f2c;font:500 15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;user-select:none}
+[hidden]{display:none!important}button,a{color:inherit}button{font:inherit;cursor:pointer;border:0;padding:10px 16px;border-radius:14px;font-weight:650;background:#ffffff15;transition:background .16s,transform .16s}button:hover,button:focus-visible{background:#ffffff32;transform:translateY(-1px)}button:disabled{opacity:.6;cursor:wait}button:active{transform:scale(.98)}
+h1,h2,h3,p{margin:0}h1,h2,.name{font-family:Georgia,serif;font-weight:normal;letter-spacing:-.04em;line-height:1.08}h1{font-size:clamp(40px,6vw,80px)}h2{font-size:36px}small,.eyebrow{font-weight:700;letter-spacing:.15em;text-transform:uppercase;font-size:11px;color:#c6d4c8}
+em{color:#dcf29a}#lobby,#game,#world,#overlay{position:fixed;inset:0}#lobby,#overlay{overflow:auto;display:grid;place-items:center;padding:30px 14px}
+#lobby{background:radial-gradient(ellipse at 50% 100%,#527554,transparent 72%),linear-gradient(#112c31,#245448);text-align:center}
+#trees{position:fixed;inset:auto 0 0;width:100%;height:65%;pointer-events:none}
+main{width:min(1220px,95vw);position:relative}main>p{margin:10px 0 22px;color:#dee9d9}main .eyebrow{color:#deefad;margin-bottom:10px}
+#cards{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:18px;margin-bottom:22px}.card{display:flex;flex-direction:column;align-items:stretch;text-align:left;overflow:hidden;padding:0 0 19px;border:2px solid transparent;border-radius:24px;background:#102e2ef5;box-shadow:0 14px 40px #001b202e;position:relative}
+.card:hover,.card[aria-pressed=true]{background:#153937;transform:translateY(-4px);border-color:var(--tone)}
+.card[aria-pressed=true]:after{content:'✓';position:absolute;top:12px;right:12px;background:#123532;padding:4px 9px;border-radius:50%;color:var(--tone)}
+.art{background:radial-gradient(ellipse at 50% 80%,#fdf7d8,var(--tone));margin-bottom:14px}.art img{display:block;width:100%;height:clamp(124px,22vh,215px);object-fit:contain;object-position:center bottom}
+.inset{padding:0 19px}.name{font-size:clamp(20px,2.25vw,30px)}.card small{min-height:2.5em;color:var(--tone);font-size:10px;display:block;margin:3px 0 12px}.stat{display:flex;justify-content:space-between;font-size:13px;font-weight:500;margin:5px 0;color:#d7e3db}.stat b{color:white}
+.primary{background:#def496;color:#112f29;min-width:170px}.primary:hover,.primary:focus-visible{background:#f4ffcc}
+#start{font-size:17px;padding:13px 34px;border-radius:40px}#tag{margin:0 0 14px;color:#fff}footer{font-size:11px;margin-top:23px;color:#a7bdb3}
+#world{cursor:crosshair;touch-action:none}canvas{display:block}#pin,#hint,#status,#toolbar,#map,#notice,#meter,#guide{position:absolute}
+#status,#toolbar button,#hint,#pin,#notice,#map,#guide{background:#0b2523dc;box-shadow:0 4px 20px #001d181c;border:1px solid #ffffff24;border-radius:16px;backdrop-filter:blur(10px)}
+#pin{pointer-events:none;transform:translate(-50%,-115%);padding:4px 10px;font-weight:700;font-size:13px}
+#status{left:20px;top:20px;width:244px;padding:14px 18px;pointer-events:none}#status h2{font-size:24px;margin:3px 0}#status p{font-size:13px;color:#d1dfd5;margin-bottom:10px}.row{display:grid;grid-template-columns:1fr auto 40px;gap:10px;font-size:14px;padding:5px 0;border-top:1px solid #ffffff20}.row b{text-align:right}.row.on{color:#e2fa95}
+#toolbar{top:20px;right:20px;display:flex;gap:6px}#toolbar button{font-size:13px;border-radius:24px;padding:9px 14px}#toolbar button:hover{background:#244a40}#hint{bottom:20px;left:50%;transform:translateX(-50%);text-align:center;padding:12px 23px;white-space:nowrap;font-size:14px}#hint p{color:#deeadf;font-size:12px;margin-top:5px}#hint button{margin-left:10px;padding:6px 12px}
+#notice{left:50%;top:16%;transform:translateX(-50%);padding:11px 24px;text-align:center;pointer-events:none}#map{bottom:20px;right:20px;width:144px;height:188px;pointer-events:none}
+#guide{left:50%;top:50%;width:7px;height:7px;background:#fff;pointer-events:none}#meter{display:contents;--mist:#122720b8;--sage:#e1edc3}
+.meter{position:absolute;transform:translateX(-50%);z-index:2;background:var(--mist);backdrop-filter:blur(16px);border:1px solid #ffffff20}
+.meter small{color:inherit;letter-spacing:normal}
+.meter {
+  left: 50%;
+  bottom: max(14%, 91px);
+  transform: translateX(-50%);
+  width: min(92vw, clamp(224px, 36vh, 290px));
+  height: clamp(78px, 12.5vh, 103px);
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 6px;
+  border: 1px solid #ffffff36;
+  border-radius: 55px;
+  pointer-events: none;
+  font-variant-numeric: tabular-nums;
+}
+.meter[role='meter'] {
+  grid-template-columns: 1fr 1fr;
+  align-items: baseline;
+  padding: 0 28px;
+}
+.meter[role='meter'] strong {
+  justify-self: start;
+}
+.meter[role='meter'] small {
+  justify-self: end;
+  font-size: 12px;
+}
+.power-track {
+  grid-column: 1 / -1;
+  width: 100%;
+  height: 10px;
+  border-radius: 10px;
+  background: #ffffff33;
+  overflow: hidden;
+}
+.power-track span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--sage);
+}
+.meter.in-window {
+  color: #ffebb0;
+  box-shadow: 0 0 20px #ffdc7780;
+}
+.meter.in-window .power-track span {
+  background: #ffdc77;
+}
+.meter.overheld {
+  --warning: hsl(calc(30 - 28 * var(--drift, 0)) 100% 62%);
+  --shake: calc(0.35px + 2px * var(--drift, 0));
+  color: #ffead9;
+  border-color: var(--warning);
+  box-shadow: 0 0 14px -3px var(--warning);
+}
+.meter.overheld .power-track span {
+  background: var(--warning);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .meter.overheld {
+    animation: meter-shake 160ms linear infinite;
+  }
+}
+@keyframes meter-shake {
+  0%, 100% { translate: 0 0; }
+  25% { translate: var(--shake) calc(-0.4 * var(--shake)); }
+  50% { translate: calc(-1 * var(--shake)) 0; }
+  75% { translate: 0 calc(0.5 * var(--shake)); }
+}
+.meter.perfect-release {
+  color: #fff1b6;
+  border: 2px solid #ffdc77;
+  box-shadow:
+    0 0 24px #ffd36e99,
+    inset 0 0 24px #ffdc7733;
+}
+.meter.misrelease {
+  color: #ffdfba;
+  border-color: #ffbe82;
+}
+.meter.released {
+  animation: meter-fade 180ms ease-out 1s forwards;
+}
+.putt-meter.released {
+  animation: meter-fade 150ms ease-out forwards;
+}
+@keyframes meter-fade {
+  to {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .perfect-release::before,
+  .perfect-release::after {
+    content: '';
+    position: absolute;
+    inset: -2px;
+    border-radius: inherit;
+    border: 2px solid #ffea9b;
+    box-shadow: 0 0 12px #ffdc77aa;
+    animation: perfect-ripple 600ms ease-out forwards;
+  }
+  .perfect-release::after {
+    animation-delay: 110ms;
+  }
+}
+@keyframes perfect-ripple {
+  to {
+    transform: scale(1.65);
+    opacity: 0;
+  }
+}
+.meter strong {
+  font-size: 23px;
+}
+.meter small {
+  font-size: 10px;
+}
+.putt-meter {
+  position: absolute;
+  bottom: max(14%, 91px);
+  left: 50%;
+  width: clamp(180px, 29vh, 238px);
+  transform: translateX(-50%);
+  background: var(--mist);
+  border: 1px solid #ffffff36;
+  border-radius: 55px;
+  pointer-events: none;
+  z-index: 2;
+}
+
+#overlay{background:#07191866;backdrop-filter:blur(5px)}.panel{background:#102f2cf7;border:1px solid #ffffff36;box-shadow:0 20px 100px #00171955;padding:26px;border-radius:24px;width:min(560px,93vw);text-align:center}.panel h2{margin:6px 0 16px}.panel p{margin:10px 0;color:#d7e2d8}.buttons{display:flex;gap:8px;justify-content:center;margin-top:18px;flex-wrap:wrap}table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}td,th{padding:4px 6px;border-bottom:1px solid #ffffff18;font-size:14px}th{color:#ddf4a0}td:first-child,th:first-child{text-align:left}tr:last-child td{font-weight:bold}#overlay.final{place-items:center start;background:none;backdrop-filter:none;padding-left:4vw}#overlay.final .panel{width:min(36vw,420px)}
+.discs{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.discs button{padding:9px 3px;font-size:14px;border:1px solid transparent}.discs button.selected{border-color:#dcf29a}.discs span{font-size:11px;display:block;color:#c8d7ce}.disc{display:inline-block;background:var(--disc);width:21px;height:14px;border-radius:50%;box-shadow:inset 0 -3px #0003;vertical-align:middle;margin-right:5px}
+@media(max-width:920px){#map{width:100px;height:130px;bottom:110px}#toolbar{max-width:48%;flex-wrap:wrap;justify-content:end}.inset{padding:0 10px}#cards{gap:7px}.card small{letter-spacing:.04em}#overlay.final .panel{width:45vw}#hint{font-size:12px}}
+#status #wind{color:#e0efb9;font-weight:600;font-variant-numeric:tabular-nums}
+#status .mulligan{margin-top:10px;padding:8px 10px;border-radius:10px;background:#ffc563;color:#182e25;font-size:15px;font-weight:750}
+#status .mulligan span{display:block;margin-top:3px;font-size:12px;font-weight:500}
+#status .mulligan.spent{background:#ffffff10;color:#cad6d2;font-size:13px}
+#status button.mulligan{pointer-events:auto;width:100%;text-align:left}
+#status button.mulligan:hover,#status button.mulligan:focus-visible{background:#ffe1a4}
+@media(max-width:980px){#cards{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:660px){#cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+<section id="lobby">
+<svg id="trees" preserveAspectRatio="none" viewBox="0 0 1400 500"><defs><path id="fir" d="M0 0 -20 53 -9 50 -34 94 -19 88 -46 136 -28 130 -57 182 -5 174 -4 200 4 200 5 174 57 182 28 130 46 136 19 88 34 94 9 50 20 53Z"/></defs></svg>
+<main>
+<div class="eyebrow">Täby Discgolfbana &nbsp; / &nbsp; 18 holes &nbsp; / &nbsp; Par 58</div>
+<h1>The Sunday <em>Three</em></h1>
+<p>Choose your player. Kevin and Paul McBeth each play against David and Maxi.</p>
+<div id="cards"></div><p id="tag">Opening the course…</p>
+<button class="primary" id="start" disabled>Play 18 &nbsp; →</button>
+<button id="resume" hidden></button>
+<footer>Desktop · Mouse &amp; keyboard · Offline edition<br>
+Terrain adapted from © Lantmäteriet · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> &nbsp; / &nbsp; <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a></footer>
+</main></section>
+<section id="game" hidden>
+<div id="world"></div><div id="pin"></div><div id="guide"></div><div id="status"></div>
+<div id="toolbar"><button id="bag">B · Bag</button><button id="scores">C · Scores</button><button id="music">Music on</button><button id="sound">FX on</button><button id="help">?</button></div>
+<canvas width="288" height="376" id="map"></canvas><div id="notice" hidden></div>
+<div id="meter" hidden>
+  <div id="power" class="meter" role="meter" aria-label="Throw power" hidden>
+    <strong id="percent"></strong><small id="range"></small>
+    <span class="power-track"><span id="fill"></span></span>
+  </div>
+  <div id="perfect" class="meter perfect-release" role="status" hidden><strong>Perfect release!</strong><small id="bonus"></small></div>
+  <div id="miss" class="meter misrelease" role="status" hidden><strong>Misrelease</strong></div>
+  <div id="putting" hidden>
+    <svg class="putt-meter" viewBox="-120 -52 240 104" aria-hidden="true">
+      <polyline id="loop" fill="none" stroke="#fffc" stroke-width="2" stroke-dasharray="2 5"/>
+      <circle id="target" fill="#b8ec8c55" stroke="#e0ffb9" stroke-width="2.5"/>
+      <circle r="2.5" fill="white"/>
+      <circle id="dot" r="6" fill="#ffe389" stroke="#503807" stroke-width="1.5"/>
+    </svg>
+  </div>
+</div>
+<div id="hint"></div><section id="overlay" hidden><div class="panel"></div></section>
+</section>
+<script>/*BUNDLE*/</script>
+</html>

@@ -1,3 +1,4 @@
+import { windLabel, withWind } from './wind';
 import { david, invitationFor, matchFor } from './matches';
 import { playerCheckpoint, rethrowPlayer, planRethrow, chooseThrow, finishThrow, partnerAtTee, nextStarter, holed } from './partner';
 import React, { useLayoutEffect, useEffect, useMemo, useRef, useState } from 'react';
@@ -7,7 +8,6 @@ import {
   puttRhythm,
   chargePower,
   missSeverity,
-  releaseThrow,
   isPerfect,
   perfectBonus,
   bag,
@@ -32,7 +32,7 @@ import { woodsAudio } from './woodsAudio';
 import { previewPlan, smoothAim } from './aim';
 import { createFairway, disposeCourse } from './fairway';
 import { localPlayers } from './localGolfers';
-import { startLocal, golferStance, localStance, recordLocal, advanceLocal, takeMulligan, playerCharge, playerTarget } from './localRound';
+import { startLocal, golferStance, localStance, recordLocal, advanceLocal, takeMulligan, playerCharge, playerRelease, playerTarget } from './localRound';
 import { Picker, LocalStatus, LocalScores, Score } from './LocalPlay';
 import terrainUrl from './taby.bin';
 import { makeAtlas, playCourse } from './courseMap';
@@ -512,7 +512,7 @@ export function Round({ onMenu, saved, taby, bests, setBests, lineup, online, sp
   const freePlay = mode !== 'challenge';
   const inTaby = mode === 'taby';
   const story = special && inTaby;
-  const holes = useMemo(() => previewHoles || (inTaby ? taby : playCourse(makeAtlas('homeward'))),
+  const holes = useMemo(() => (previewHoles || (inTaby ? taby : playCourse(makeAtlas('homeward')))).map(withWind),
     [previewHoles, inTaby, taby]);
   const [sharedPC, setLocal] = useState(() => !online && lineup && startLocal(lineup));
   const local = online?.room.game || sharedPC;
@@ -591,6 +591,7 @@ export function Round({ onMenu, saved, taby, bests, setBests, lineup, online, sp
         : undefined,
     );
   }, [mode, hole, opens, flower, card, match, rethrowHole, lineup, special, previewHoles]);
+  const [partnerAim, setPartnerAim] = useState(0);
   const computer = !!partner?.turn;
   const otherLie = partner?.last?.end || tee;
   const last = history.at(-1);
@@ -852,6 +853,7 @@ export function Round({ onMenu, saved, taby, bests, setBests, lineup, online, sp
     } else if (computer && phase === 'ready' && !panel) {
       const plan = chooseThrow(hole, partner, Math.random, rethrowHole);
       const game = engine.current;
+      setPartnerAim(plan.aim);
       game.configure(plan, simulate(hole, plan, otherLie), false, otherLie, true);
       // Let the first frame on the new lie render before timing the wind-up.
       game.charging(0);
@@ -1009,7 +1011,8 @@ export function Round({ onMenu, saved, taby, bests, setBests, lineup, online, sp
     if (!charge.current) return;
     const meter = charge.current;
     // Sample at release so a skipped frame cannot award or miss the bonus.
-    const shot = releaseThrow(settings, playerCharge(performance.now() - meter.start, golfer, meter.meters));
+    const elapsed = playerCharge(performance.now() - meter.start, golfer, meter.meters);
+    const shot = playerRelease(settings, elapsed, golfer, throws);
     charge.current = null;
     cancelAnimationFrame(meter.frame);
     if (isPerfect(shot)) fx('perfect');
@@ -1235,6 +1238,7 @@ export function Round({ onMenu, saved, taby, bests, setBests, lineup, online, sp
   const charging = phase === 'charge';
   const released = !computer && phase === 'flight';
   const perfect = isPerfect(settings);
+  const missedRelease = settings.late || settings.slip;
   return (
     <div
       className="flight-game"
@@ -1332,6 +1336,10 @@ export function Round({ onMenu, saved, taby, bests, setBests, lineup, online, sp
                           ? 'Finished'
                           : 'Retry'
                         : 'Shot ' + (throws + 1)}
+                  </small>
+                  <small className="wind-reading">
+                    {windLabel(hole.wind, computer ? partnerAim : aim)}
+                    {!computer && settings.windFactor === 0.5 && <b>Wind Read ½×</b>}
                   </small>
                 </span>
               </button>
@@ -1540,7 +1548,7 @@ export function Round({ onMenu, saved, taby, bests, setBests, lineup, online, sp
               </div>
             </footer>
           )}
-          {(charging || remoteCharge || (released && style !== 'PUTT' && !perfect && !settings.late)) && (
+          {(charging || remoteCharge || (released && style !== 'PUTT' && !perfect && !missedRelease)) && (
             <div
               ref={powerMeter}
               className={released ? 'meter released' : settings.late ? 'meter overheld' : perfect ? 'meter in-window' : 'meter'}
@@ -1556,9 +1564,9 @@ export function Round({ onMenu, saved, taby, bests, setBests, lineup, online, sp
               </span>
             </div>
           )}
-          {released && style !== 'PUTT' && settings.late && (
+          {released && style !== 'PUTT' && missedRelease && (
             <div className="meter misrelease released" role="status">
-              <strong>Misrelease</strong>
+              <strong>{settings.slip ? 'Slip' : 'Misrelease'}</strong>
             </div>
           )}
           {released && perfect && (
@@ -1573,7 +1581,7 @@ export function Round({ onMenu, saved, taby, bests, setBests, lineup, online, sp
                 (earned
                   ? '✓ ' + step.title + ' · '
                   : (step.feedback?.(landed) || 'Still needed · ' + step.title) + ' · ')}
-              {landed.result} · {landed.travel.toFixed(1)} m
+              {landed.champLuck && 'Champ Luck · '}{landed.result} · {landed.travel.toFixed(1)} m
             </div>
           )}
           {pending && (

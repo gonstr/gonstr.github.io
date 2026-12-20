@@ -2,7 +2,7 @@
 import { golfers } from './localRound';
 import { PlaneGeometry } from 'three';
 import { createPhysics, loadPhysics } from './physics';
-import { puttSweep, puttTarget, timedPutt, aimPutt, defaults, distance, holes, stance, tee, ground } from './course';
+import { puttSweep, puttTarget, timedPutt, aimPutt, defaults, distance, holes, simulate, stance, tee, ground } from './course';
 
 beforeAll(async () => {
   await loadPhysics();
@@ -297,4 +297,48 @@ test('Anna alone rolls less downhill and has normal landings on flat ground', ()
   const downhill = groundTravel(-0.1, false);
   expect(Math.abs(groundTravel(-0.1, false, tom.effects) - downhill)).toBeLessThan(0.2);
   expect(groundTravel(-0.1, false, anna.effects)).toBeLessThan(downhill);
+});
+
+test('the live disc and aim guide agree in a crosswind', () => {
+  const windy = { ...empty, wind: { x: -3, z: 1 } };
+  const settings = { ...defaults, pitch: 10, lean: -15 };
+  const actual = play(windy, settings).shot.points;
+  const guide = simulate(windy, settings).points;
+  const calm = simulate(empty, settings).points;
+  expect(Math.abs(guide[90].x - calm[90].x)).toBeGreaterThan(0.2);
+  // The guide stores every other physics step.
+  for (const key of ['x', 'y', 'z']) expect(actual[180][key]).toBeCloseTo(guide[90][key], 1);
+});
+
+test.each([-1, 1])('Champ Luck redirects a tree kick toward the fairway on side %i', (side) => {
+  const paul = golfers.find(g => g.model === 'paul');
+  const lie = { x: 7 * side, z: 0 };
+  const tree = { x: 6.84 * side, z: 5, radius: 0.4, base: 0, height: 12 };
+  const hole = { ...empty, height: () => 0, route: () => 0, trees: [tree] };
+  let roll = 0.8;
+  const world = createPhysics(hole, () => roll);
+  try {
+    const shot = { ...defaults, speedFactor: paul.speed, ...paul.effects };
+    const playShot = () => world.record(shot, lie).shot;
+    const normal = playShot();
+    roll = 0.79;
+    const lucky = playShot();
+    expect(normal.tree).toBeDefined();
+    expect(normal.champLuck).toBeUndefined();
+    expect(lucky.champLuck).toBe(true);
+    expect(lucky.treeDistance).toBeCloseTo(normal.treeDistance);
+    const frame = normal.airCount + 30;
+    expect(Math.abs(lucky.points[frame].x)).toBeLessThan(Math.abs(normal.points[frame].x));
+    expect(side * lucky.points[frame].x).toBeLessThan(7);
+  } finally {
+    world.dispose();
+  }
+});
+
+test('Paul can sink a centered putt at his full 25 metre range', () => {
+  const paul = golfers.find(g => g.model === 'paul');
+  const h = { ...empty, x: 0, z: 25, height: () => 0 };
+  const shot = timedPutt(h, tee, { x: 0, y: 0 }, paul.puttRange, paul.effects);
+  expect(shot.style).toBe('PUTT');
+  expect(play(h, shot).shot.result).toBe('Chains!');
 });

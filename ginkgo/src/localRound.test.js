@@ -1,7 +1,7 @@
-import { advanceLocal, golferStance, golfers, localStance, localTotals, playerCharge, playerTarget, recordLocal, startLocal, takeMulligan } from './localRound';
-import { bag, bagRanges, defaults, holes, launch, releaseThrow, simulate, tee } from './course';
+import { advanceLocal, golferStance, golfers, localStance, localTotals, playerCharge, playerRelease, playerTarget, recordLocal, startLocal, takeMulligan } from './localRound';
+import { bag, bagRanges, defaults, holes, isPerfect, launch, releaseThrow, simulate, tee } from './course';
 
-const [david, maxi, tom, anna] = golfers;
+const [david, maxi, tom, anna, kevin] = golfers;
 const hole = holes[0];
 
 function play(game, lineup, z, disc = 3) {
@@ -181,4 +181,54 @@ test('Tom charges more slowly on approaches, keeping his perfect window and norm
   expect(playerCharge(2000, tom, 30)).toBe(1620);
   const plan = golferStance(tom, hole, tee);
   expect(releaseThrow(plan, playerCharge(3000, tom, 30), () => 0).lean).toBe(-2);
+});
+
+test('Kevin has a longer putting range and more time than Maxi', () => {
+  expect(kevin.power).toBe(105);
+  expect(kevin.consistency).toBeGreaterThan(maxi.consistency);
+  const lie = { x: hole.x, z: hole.z - 23 };
+  expect(golferStance(kevin, hole, lie).style).toBe('PUTT');
+  expect(golferStance(maxi, hole, lie).style).not.toBe('PUTT');
+  expect(kevin.effects.edgeRisk).toBeLessThan(maxi.effects.edgeRisk);
+  expect(playerTarget(kevin, 15, 300).x).toBeLessThan(playerTarget(maxi, 15, 300).x);
+  const carry = (g) => simulate({ ...hole, z: 400, height: () => 0 },
+    { ...defaults, pitch: 14, speedFactor: g.speed }).travel;
+  expect(carry(kevin) / carry(tom)).toBeCloseTo(1.05, 2);
+});
+
+test('only Kevin’s opening drive can slip, even with perfect timing', () => {
+  const plan = golferStance(kevin, hole, tee);
+  const shot = (roll) => playerRelease(plan, 1500, kevin, 0, () => roll);
+  expect(Array.from({ length: 100 }, (_, i) => shot(i / 100)).filter(s => s.slip)).toHaveLength(10);
+  expect(isPerfect(shot(0.1))).toBe(true);
+  expect(isPerfect(shot(0.099))).toBe(false);
+  expect(shot(0).aim).toBeLessThan(plan.aim);
+  expect(shot(0).lean).not.toBe(plan.lean);
+  expect(shot(0).power).toBe(100);
+  const noRoll = () => { throw new Error('unexpected slip roll'); };
+  expect(playerRelease(plan, 1500, kevin, 1, noRoll).slip).toBeUndefined();
+  expect(playerRelease(plan, 1500, tom, 0, noRoll).slip).toBeUndefined();
+  expect(playerRelease({ ...plan, style: 'PUTT' }, 1500, kevin, 0, noRoll).slip).toBeUndefined();
+  expect(playerRelease(plan, 2700, kevin, 0, () => 0.5)).toMatchObject({ late: true });
+});
+
+test('Paul leads the roster in distance, consistency and putting with no slip risk', () => {
+  const paul = golfers.find(g => g.model === 'paul');
+  expect(paul.power).toBe(120);
+  for (const g of golfers.filter(g => g !== paul)) {
+    for (const stat of ['power', 'speed', 'consistency', 'putting', 'puttRange'])
+      expect(paul[stat]).toBeGreaterThan(g[stat]);
+  }
+  const carry = (g) => simulate({ ...hole, z: 400, height: () => 0 },
+    { ...defaults, pitch: 14, speedFactor: g.speed }).travel;
+  expect(carry(paul) / carry(tom)).toBeCloseTo(1.2, 2);
+  const plan = golferStance(paul, hole, tee);
+  expect(plan.edgeRisk).toBe(0);
+  expect(plan.champLuck).toBe(0.8);
+  const peak = 1500 * paul.consistency / 100;
+  const release = (ms) => playerRelease(plan, playerCharge(peak + ms, paul), paul, 0, () => 0);
+  expect(isPerfect(release(0))).toBe(true);
+  expect(isPerfect(release(355))).toBe(true);
+  expect(release(356).late).toBe(true);
+  expect(release(0).slip).toBeUndefined();
 });

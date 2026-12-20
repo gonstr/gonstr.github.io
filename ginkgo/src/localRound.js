@@ -1,4 +1,4 @@
-import { chargeTime, clamp, distance, puttTarget, stance, tee } from './course';
+import { chargePower, chargeTime, clamp, distance, puttTarget, releaseThrow, stance, tee } from './course';
 
 export const golfers = [
   {
@@ -55,6 +55,38 @@ export const golfers = [
     title: 'The forest whisperer',
     perks: ['Fly through branches', 'Extra glide on perfect throws', 'Less downhill roll'],
   },
+  {
+    name: 'Kevin',
+    model: 'kevin',
+    speed: 1.035,
+    power: 105,
+    consistency: 120,
+    puttRange: 23,
+    putting: 1.55,
+    effects: { edgeRisk: 0.35, windFactor: 0.5 },
+    slipChance: 0.1,
+    color: '#d5c5ff',
+    title: 'The professional',
+    perks: ['Wind Read · Half the wind on throws and putts', 'Steadier long putts', 'Fewer chain-outs', '10% chance to slip on the tee'],
+  },
+  {
+    name: 'Paul McBeth',
+    title: 'The Goat',
+    model: 'paul',
+    color: '#ff96ce',
+    speed: 1.15,
+    power: 120,
+    consistency: 130,
+    puttRange: 25,
+    putting: 1.8,
+    extraWindow: 200,
+    effects: { champLuck: 0.8, edgeRisk: 0 },
+    perks: [
+      'Champ Luck · Tree kicks favor the fairway',
+      'Clutch · Longer perfect release window',
+      'No chain-outs from edge hits',
+    ],
+  },
 ].map((golfer) => ({ ...golfer, meter: 100 / golfer.consistency }));
 
 // Hold the full-power reading for the extra time, then resume the usual drift ramp.
@@ -66,6 +98,21 @@ export function playerCharge(ms, golfer, meters = Infinity) {
   const elapsed = chargeTime(ms, golfer?.meter ?? 1);
   if (!golfer?.extraWindow || elapsed <= 1500) return elapsed;
   return Math.max(1500, elapsed - golfer.extraWindow);
+}
+
+// Roll once on release. The recorded shot carries the stumble through replays.
+export function playerRelease(settings, elapsed, golfer, throws, random = Math.random) {
+  if (throws === 0 && golfer?.slipChance && settings.style !== 'PUTT' && random() < golfer.slipChance) {
+    const side = random() < 0.5 ? -1 : 1;
+    return {
+      ...settings,
+      ...chargePower(elapsed),
+      slip: true,
+      aim: settings.aim + side * (4 + random() * 4),
+      lean: settings.lean + side * 4,
+    };
+  }
+  return releaseThrow(settings, elapsed, random);
 }
 
 export function playerTarget(profile, d, ms, rhythm) {

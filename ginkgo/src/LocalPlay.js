@@ -61,7 +61,7 @@ export function Picker({ onBack, onPlay, course, lobby, solo = false }) {
           {golfers.map((g, i) => {
             const position = lobby ? lobby.picks.indexOf(i) : selected.indexOf(g);
             return (
-              <button key={g.name} aria-pressed={position >= 0} disabled={!!lobby && position >= 0}
+              <button key={g.name} aria-pressed={position >= 0} disabled={lobby ? position >= 0 : !solo && selected.length >= 4 && position < 0}
                 onClick={() => lobby ? lobby.pick(i) : toggle(g)}
                 style={{ '--accent': g.color }}>
                 <span className="portrait">

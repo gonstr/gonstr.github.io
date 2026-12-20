@@ -490,6 +490,18 @@ export default function FlightGuide({ onClose }) {
         <Simulator />
         <WhySpin />
         <CheatSheet />
+        <section className="fg-section">
+          <h2>6. Reading the wind</h2>
+          <p>The arrow points where the wind blows as you aim. The speed stays the same for everyone on the hole.</p>
+          <ul>
+            <li><strong>↓ Headwind</strong> makes discs turn more. Try a more overstable disc.</li>
+            <li><strong>↑ Tailwind</strong> reduces turn and can add distance. Try a disc with more glide.</li>
+            <li><strong>← → Crosswind</strong> pushes the disc sideways. It lifts the underside or pushes the
+              top down. Release flatter to expose less of the flight plate.</li>
+          </ul>
+          <p>On putts, a headwind lifts the disc and a tailwind pushes it down. Kevin’s Wind Read halves
+            the effective wind speed on every shot.</p>
+        </section>
       </div>
     </div>
   );

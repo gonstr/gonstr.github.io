@@ -14,10 +14,11 @@
   },
   "scripts": {
     "predeploy": "npm run build",
+    "friends": "node friends/build.cjs",
     "deploy": "gh-pages -d build",
     "start": "react-scripts start",
     "build": "react-scripts build",
-    "postbuild": "node tools/pages.cjs",
+    "postbuild": "node tools/pages.cjs && node friends/build.cjs --pages",
     "test": "react-scripts test",
     "eject": "react-scripts eject"
   },
