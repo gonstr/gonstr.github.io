@@ -1,5 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import * as T from 'three';
+import { rectangle, clickTarget } from './editorSelection';
+import { visibleItems } from './editorPick';
 import { center, clamp, ground } from './course';
 import { playCourse } from './courseMap';
 import { buildScenery, disposeGroup } from './fairway';
@@ -7,6 +9,7 @@ import { buildScenery, disposeGroup } from './fairway';
 // Keep the game's instancing. A single tree may own a trunk, branches and
 // hundreds of leaf instances spread over several draw calls.
 function registry() {
+  let land;
   const batches = [],
     markers = [],
     owners = new Map();
@@ -16,6 +19,9 @@ function registry() {
     owners.set(mesh, ids);
   }
   return {
+    terrain(mesh) {
+      land = mesh;
+    },
     instances(mesh, items) {
       if (typeof owner(items[0]) === 'string') register(mesh, items.map(owner));
     },
@@ -32,30 +38,36 @@ function registry() {
     },
     pick(ray, limit) {
       ray.far = limit;
-      const hit = ray.intersectObjects([...markers, ...batches], true)[0];
-      if (!hit) return null;
-      let node = hit.object;
-      let id = owners.get(node)?.[hit.instanceId];
-      while (node && !id) {
-        id = node.userData.editorId;
-        node = node.parent;
+      const hits = new Map();
+      for (const hit of ray.intersectObjects([...markers, ...batches], true)) {
+        let node = hit.object;
+        let id = owners.get(node)?.[hit.instanceId];
+        while (node && !id) {
+          id = node.userData.editorId;
+          node = node.parent;
+        }
+        if (id && !hits.has(id)) hits.set(id, hit.point);
       }
-      return { id, point: hit.point };
+      return hits;
     },
-    mover(id) {
-      const marker = markers.find((m) => m.userData.editorId === id);
-      const start = marker?.position.clone();
+    inBox(renderer, scene, camera, box, selectTerrain) {
+      return visibleItems(renderer, scene, camera, owners, markers, box, land, selectTerrain);
+    },
+    mover(selected) {
+      const starts = markers
+        .filter((m) => selected.has(m.userData.editorId))
+        .map((m) => [m, m.position.clone()]);
       const parts = [];
       for (const [mesh, ids] of owners)
         ids.forEach((key, i) => {
-          if (key !== id) return;
+          if (!selected.has(key)) return;
           const matrix = new T.Matrix4();
           mesh.getMatrixAt(i, matrix);
           parts.push({ mesh, i, matrix });
         });
       const tmp = new T.Matrix4();
       return (delta) => {
-        if (marker) marker.position.copy(start).add(delta);
+        for (const [marker, start] of starts) marker.position.copy(start).add(delta);
         for (const { mesh, i, matrix } of parts) {
           tmp.makeTranslation(delta.x, delta.y, delta.z).multiply(matrix);
           mesh.setMatrixAt(i, tmp);
@@ -117,11 +129,13 @@ function viewport(host, latest) {
   ring.rotation.order = 'YXZ';
   ring.rotation.x = -Math.PI / 2;
   ring.renderOrder = 999;
+  const highlights = new T.Group();
   let fast = false,
     h,
     scenery,
     objects,
     drag,
+    lastClick,
     frame,
     last = 0,
     lightPosition;
@@ -132,16 +146,25 @@ function viewport(host, latest) {
   }
   function highlight(item, p) {
     if (!h) return;
-    ring.visible = !!item;
-    if (item) {
-      ring.position.copy(p || position(item));
-      ring.position.y += 0.09;
-      ring.scale.set(
-        Math.max(item.r || 0, item.kind === 'tee' ? 1.6 : 0.75),
-        Math.max(item.ry || item.r || 0, item.kind === 'tee' ? 1.6 : 0.75),
-        1
-      );
-      ring.rotation.y = h.frame.angle - (item.angle || 0);
+    highlights.clear();
+    const { selected, items } = latest.current;
+    const delta = item?.id && p ? p.clone().sub(position(item)) : new T.Vector3();
+    const group = item?.id && selected.has(item.id) ? [...selected].map((id) => items.get(id)) : [item];
+    for (const a of group) {
+      if (!a) continue;
+      const mark = ring.clone();
+      mark.position.copy(a.id ? position(a).add(delta) : p);
+      mark.position.y += 0.09 + (a.offset || 0);
+      const min = a.kind === 'tee' ? 1.6 : 0.75;
+      mark.scale.set(Math.max(a.r || 0, min), Math.max(a.ry || a.r || 0, min), 1);
+      mark.rotation.y = h.frame.angle - (a.angle || 0);
+      highlights.add(mark);
+      if (a.kind === 'tree') {
+        const band = mark.clone();
+        band.position.y += Math.min(1.5, a.height / 3);
+        band.scale.set(a.r + 0.16, a.r + 0.16, 1);
+        highlights.add(band);
+      }
     }
     draw();
   }
@@ -154,6 +177,7 @@ function viewport(host, latest) {
         : which === 'basket'
           ? new T.Vector3(h.x, ground(h, h.x, h.z), -h.z)
           : new T.Vector3();
+    if (which === 'selection' && selected) target.y += Math.max(0, selected.offset || 0);
     const z = Math.min(18, h.z);
     const yaw = Math.atan2(center(h, z), z);
     const back = which === 'tee' ? 3 : which === 'selection' ? Math.max(6, (selected?.r || 1) * 2) : 10;
@@ -175,7 +199,7 @@ function viewport(host, latest) {
     last = now;
     if (keys.size && !latest.current.preview) {
       const axis = (a, b) => Number(keys.has(a)) - Number(keys.has(b));
-      const motion = new T.Vector3(axis('d', 'a'), axis('e', 'q'), axis('s', 'w'));
+      const motion = new T.Vector3(axis('d', 'a'), axis('pageup', 'pagedown'), axis('x', 'w'));
       motion.applyAxisAngle(new T.Vector3(0, 1, 0), camera.rotation.y);
       camera.position.addScaledVector(motion.normalize(), dt * (fast ? 30 : 10));
       draw();
@@ -211,41 +235,64 @@ function viewport(host, latest) {
     return onGround(h, ray.ray);
   }
   function pick(p) {
-    const hit = objects.pick(ray, p ? camera.position.distanceTo(p) + 0.18 : 220);
-    if (hit) return hit;
-    if (!p) return;
-    const world = h.frame.world(p.x, -p.z);
-    for (const item of latest.current.items.values()) {
-      if (!['ledge', 'hill'].includes(item.kind) || (!h.height && item.hole !== h.frame.id)) continue;
-      const dx = world.x - item.x,
-        dy = world.y - item.y,
-        c = Math.cos(item.angle),
-        s = Math.sin(item.angle);
-      if (((c * dx + s * dy) / item.r) ** 2 + ((s * dx - c * dy) / item.ry) ** 2 <= 1)
-        return { id: item.id, point: p };
+    const limit = p ? camera.position.distanceTo(p) + 0.18 : camera.far;
+    const hits = objects.pick(ray, limit);
+    const { items } = latest.current;
+    // Thin trunks can be narrower than one pixel at the far end of a hole.
+    // Use six CSS pixels of extra tolerance, stopping at the terrain.
+    const scale = (2 * Math.tan((camera.fov * Math.PI) / 360)) / canvas.clientHeight;
+    const start = new T.Vector3(),
+      end = new T.Vector3(),
+      along = new T.Vector3();
+    const nearby = [];
+    function trunk(t, base, height) {
+      if (hits.has(t.objectId)) return;
+      start.set(t.x, base, -t.z);
+      end.copy(start).y += height;
+      const gap = Math.sqrt(ray.ray.distanceSqToSegment(start, end, along));
+      const depth = along.distanceTo(camera.position);
+      if (depth < camera.near || depth > limit || gap > t.radius + depth * scale * 6) return;
+      nearby.push({ id: t.objectId, point: along.clone(), depth, miss: (gap - t.radius) / depth });
     }
+    for (const t of h.trees) trunk(t, t.base, t.height * (t.broad ? 0.65 : 0.83));
+    for (const t of h.district?.backdrop || []) trunk(t, t.y, t.height * 0.45);
+    nearby.sort((a, b) => a.miss - b.miss || a.depth - b.depth);
+    for (const t of nearby) hits.set(t.id, t.point);
+    if (p) {
+      const world = h.frame.world(p.x, -p.z);
+      const terrainIds = new Set();
+      latest.current.terrain.selectAt(world.x, world.y, h.frame.id, terrainIds);
+      for (const id of terrainIds) hits.set(id, p);
+    }
+    return new Map([...hits].filter(([id]) => items.has(id)));
   }
   canvas.oncontextmenu = (e) => e.preventDefault();
   canvas.onpointerdown = (e) => {
     if (!h || drag) return;
     canvas.focus({ preventScroll: true });
     canvas.setPointerCapture(e.pointerId);
-    const { tool, select, items } = latest.current;
+    const { tool, selected } = latest.current;
     const p = point(e);
     drag = {
       x: e.clientX,
       y: e.clientY,
       button: e.button,
-      pan: e.shiftKey || e.button === 1 || (tool === 'pan' && e.button === 0),
+      pan: e.shiftKey || e.button === 1,
       p,
     };
-    if (drag.pan || e.button !== 0 || tool !== 'select') return;
-    const hit = pick(p);
-    const item = items.get(hit?.id);
-    select(item?.id || null);
-    if (!item) return;
+    if (drag.pan || e.button !== 0) return;
+    if (tool === 'select') {
+      drag.box = true;
+      return;
+    }
+    if (tool !== 'move' || !selected.size) return;
+    const hits = pick(p);
+    const dragId = [...hits.keys()].find((id) => selected.has(id));
+    const item = latest.current.items.get(dragId) || latest.current.picked;
+    const grab = hits.get(dragId) || p;
+    if (!item || !grab) return;
     const origin = position(item);
-    Object.assign(drag, { item, origin, grab: hit.point, move: objects.mover(item.id) });
+    Object.assign(drag, { item, origin, grab, move: objects.mover(selected) });
   };
   canvas.onpointermove = (e) => {
     if (!h) return;
@@ -253,13 +300,19 @@ function viewport(host, latest) {
     if (!drag && !defaults[tool]) return;
     const p = point(e);
     if (!drag) {
-      if (defaults[tool]) highlight(p && defaults[tool], p);
+      if (defaults[tool]) highlight(p && { ...defaults[tool], kind: tool }, p);
       return;
     }
     const dx = e.clientX - drag.x,
       dy = e.clientY - drag.y;
     if (!drag.moved && Math.hypot(dx, dy) < 3) return;
     drag.moved = true;
+    if (drag.box) {
+      const b = canvas.getBoundingClientRect();
+      drag.area = rectangle(drag.x - b.left, drag.y - b.top, e.clientX - b.left, e.clientY - b.top);
+      latest.current.setBox(drag.area);
+      return;
+    }
     drag.x = e.clientX;
     drag.y = e.clientY;
     if (drag.item) {
@@ -301,9 +354,34 @@ function viewport(host, latest) {
     const d = drag;
     drag = null;
     if (!d) return;
-    const { tool, defaults, picked, place, changeItem } = latest.current;
+    if (!d.box || d.area || cancel) lastClick = null;
+    const { tool, defaults, picked, place, moveItems, setBox, selectMany, terrain, selected, setTool } =
+      latest.current;
+    if (d.box) {
+      setBox(null);
+      if (cancel) return;
+      if (!d.area) {
+        const clickId = clickTarget([...pick(d.p).keys()], selected, lastClick, d.x, d.y);
+        lastClick = { x: d.x, y: d.y };
+        selectMany(clickId ? [clickId] : []);
+        return;
+      }
+      highlights.visible = false;
+      try {
+        const ids = objects.inBox(renderer, scene, camera, d.area, (x, z, hits) => {
+          const world = h.frame.world(x, z);
+          terrain.selectAt(world.x, world.y, h.frame.id, hits);
+        });
+        selectMany(ids);
+      } finally {
+        highlights.visible = true;
+        draw();
+      }
+      return;
+    }
     if (d.item) {
-      if (!cancel && d.dest && changeItem(d.item, d.dest)) return;
+      setTool('camera');
+      if (!cancel && d.dest && moveItems(d.item, d.dest)) return;
       d.move(new T.Vector3());
     } else if (!cancel && !d.pan && !d.moved && !d.button && defaults[tool] && d.p) {
       place(h.frame.world(d.p.x, -d.p.z));
@@ -318,6 +396,7 @@ function viewport(host, latest) {
   canvas.onwheel = (e) => {
     e.preventDefault();
     if (!h) return;
+    lastClick = null;
     const p = point(e);
     const speed = p ? clamp(p.distanceTo(camera.position) * 0.15, 0.5, 12) : 3;
     camera.position.addScaledVector(ray.ray.direction, -clamp(e.deltaY / 100, -2, 2) * speed);
@@ -325,6 +404,20 @@ function viewport(host, latest) {
   };
   const events = new AbortController();
   const listen = (name, fn) => window.addEventListener(name, fn, { signal: events.signal });
+  const movement = {
+    w: 'w',
+    a: 'a',
+    d: 'd',
+    x: 'x',
+    arrowup: 'w',
+    arrowdown: 'x',
+    arrowleft: 'a',
+    arrowright: 'd',
+    pageup: 'pageup',
+    pagedown: 'pagedown',
+    q: 'pagedown',
+    r: 'pageup',
+  };
   listen('keydown', (e) => {
     if (
       latest.current.preview ||
@@ -337,21 +430,22 @@ function viewport(host, latest) {
     if (e.key === 'Escape') finish(true);
     const key = e.key.toLowerCase();
     fast = e.shiftKey;
-    if (['w', 'a', 's', 'd', 'q', 'e'].includes(key)) {
-      keys.add(key);
+    if (movement[key]) {
+      e.preventDefault();
+      keys.add(movement[key]);
       draw();
     }
   });
   listen('keyup', (e) => {
     fast = e.shiftKey;
-    keys.delete(e.key.toLowerCase());
+    keys.delete(movement[e.key.toLowerCase()]);
   });
   listen('blur', () => {
     keys.clear();
     finish(true);
   });
   function clear() {
-    scene.remove(ring);
+    scene.remove(highlights);
     scenery?.light.shadow.dispose();
     disposeGroup(scene);
   }
@@ -361,12 +455,13 @@ function viewport(host, latest) {
     refresh() {
       const { atlas, changes, active, picked } = latest.current;
       const old = h;
+      lastClick = null;
       drag = null;
       clear();
       [h] = playCourse(atlas, changes, active);
       objects = registry();
       scenery = buildScenery(scene, camera, renderer, h, {}, null, null, objects);
-      scene.add(ring);
+      scene.add(highlights);
       lightPosition = null;
       if (old?.frame.id !== active) preset(picked ? 'selection' : 'start');
       else {
@@ -397,7 +492,7 @@ export default function Editor3D(props) {
     latest = useRef(props);
   const [status, setStatus] = useState('Loading scenery…');
   latest.current = props;
-  const { active, changes, picked, tool, focusId } = props;
+  const { active, changes, picked, selected, tool, focusId } = props;
   useEffect(() => {
     try {
       api.current = viewport(host.current, latest);
@@ -422,13 +517,13 @@ export default function Editor3D(props) {
   }, [active, changes]);
   useEffect(() => {
     api.current?.highlight(picked);
-  }, [picked, tool]);
+  }, [picked, selected, tool]);
   useEffect(() => {
     api.current?.preset('start');
   }, [focusId]);
   return (
     <>
-      <div className="ce-world" ref={host} />
+      <div className="ce-world" data-tool={tool} ref={host} />
       {status && <span className="ce-loading">{status}</span>}
       <div className="ce-zoom">
         {picked && <button onClick={() => api.current?.preset('selection')}>Selection</button>}
@@ -436,7 +531,7 @@ export default function Editor3D(props) {
         <button onClick={() => api.current?.preset('basket')}>Basket view</button>
       </div>
       <div className="ce-scale">
-        Drag to look · Shift-drag to pan · Scroll to zoom · WASD to fly · Q / E down and up
+        Drag to look · A / D pan · W / X forward and back · Q / R down and up · Shift to fly faster
       </div>
     </>
   );

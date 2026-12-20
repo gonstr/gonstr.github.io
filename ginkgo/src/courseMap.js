@@ -23,6 +23,7 @@ export function makeAtlas(course, grid) {
     frame: frameFor(h.n === '8A' ? source[7] : h),
   }));
   const items = new Map();
+  const belts = new Map();
   const put = (item) => items.set(item.id, item);
   function owns(route, p) {
     if (!real) return true;
@@ -43,6 +44,20 @@ export function makeAtlas(course, grid) {
   for (const route of routes) {
     const { h, id, frame } = route;
     put({ id: 'basket:' + id, kind: 'basket', hole: id, ...frame.world(h.x, h.z) });
+    for (const tree of h.district?.backdrop || []) {
+      if (belts.has(tree.index)) continue;
+      const key = 'tree:' + id + ':belt-' + tree.index;
+      belts.set(tree.index, key);
+      put({
+        id: key,
+        kind: 'tree',
+        hole: id,
+        species: 'background',
+        r: 0.21,
+        height: tree.height,
+        ...frame.world(tree.x, tree.z),
+      });
+    }
     if (id === '8A') continue;
     put({ id: 'tee:' + id, kind: 'tee', hole: id, ...frame.origin });
     const limbs = new Map();
@@ -85,7 +100,7 @@ export function makeAtlas(course, grid) {
       })
     );
   }
-  return { course, grid, routes, items, real };
+  return { course, grid, routes, items, real, belts };
 }
 
 export function editedItems(atlas, changes) {
@@ -158,7 +173,13 @@ export function terrainModel(atlas, items) {
     for (const a of cells.get(key(x, y)) || empty) if (a.kind === 'ledge' && weight(a, x, y) > 0) return true;
     return false;
   }
-  return { sculpt, elevation, rock };
+  function selectAt(x, y, owner, ids) {
+    for (const a of cells.get(key(x, y)) || empty) {
+      if (!atlas.real && a.hole !== owner) continue;
+      if ((a.kind === 'hill' || a.kind === 'ledge') && weight(a, x, y) >= 0) ids.add(a.id);
+    }
+  }
+  return { sculpt, elevation, rock, selectAt };
 }
 
 function plant(item, p, base, frame, treeList, branches) {
@@ -209,7 +230,10 @@ export function playCourse(atlas, changes = published[atlas.course].changes, edi
     basket: { x: basket.x, y: basket.y },
     line: Array.from({ length: 33 }, (_, i) => local.world(line((pin.z * i) / 32), (pin.z * i) / 32)),
   }));
-  const obstacles = Array.from(items.values()).filter((a) => ['rock', 'tree', 'brush'].includes(a.kind));
+  const obstacles = Array.from(items.values()).filter(
+    (a) => a.species !== 'background' && ['rock', 'tree', 'brush'].includes(a.kind)
+  );
+  const editedBelts = Object.keys(changes).filter((id) => changes[id]?.species === 'background');
   // The renderer keeps this north-up forest for the entire round. Local physics
   // uses the same trunks and branches, restricted to the active corridor.
   const forest = real && !editorHole ? { trees: [], branches: [], stones: [], brush: [] } : null;
@@ -223,7 +247,7 @@ export function playCourse(atlas, changes = published[atlas.course].changes, edi
       sectors.get(cell).items.push(a);
       if (!forest) continue;
       const p = { x: a.x, z: -a.y },
-        y = terrain.elevation(a.x, a.y);
+        y = terrain.elevation(a.x, a.y) + (a.offset ?? 0);
       if (a.kind === 'tree') plant(a, p, y, { c: 1, s: 0 }, forest.trees, forest.branches);
       else
         forest[a.kind === 'rock' ? 'stones' : 'brush'].push({
@@ -263,6 +287,20 @@ export function playCourse(atlas, changes = published[atlas.course].changes, edi
       h.height = (x, z) => terrain.elevation(east(x, z), south(x, z)) - height;
       const f = base.frame;
       neighbourhood(h, { map: f.map, x: f.x - 2 * delta.x, z: f.z - 2 * delta.z }, f.heading);
+      // Keep the visual tree belts separate from playable obstacles. A moved
+      // tree can enter a view where the original was outside the scene.
+      const backdrop = [];
+      for (const t of h.district.backdrop) {
+        const objectId = atlas.belts.get(t.index);
+        if (objectId && !(objectId in changes)) backdrop.push({ ...t, objectId, radius: 0.21 });
+      }
+      for (const objectId of editedBelts) {
+        const a = items.get(objectId);
+        const { x, z } = local.local(a.x, a.y);
+        if (Math.abs(x) > 185 || Math.abs(z - h.z / 2) > 200) continue;
+        backdrop.push({ x, z, y: h.height(x, z) + (a.offset ?? 0), height: a.height, radius: a.r, objectId });
+      }
+      h.district.backdrop = backdrop;
       h.elevation = [0, Math.round(h.height(h.x, h.z))];
       if (id === '8B') {
         const ninth = paths[8],
@@ -314,7 +352,7 @@ export function playCourse(atlas, changes = published[atlas.course].changes, edi
     }
     for (const a of localObjects) {
       const p = local.local(a.x, a.y);
-      const y = ground(h, p.x, p.z);
+      const y = ground(h, p.x, p.z) + (a.offset ?? 0);
       if (a.kind === 'tree') plant(a, p, y, local, h.trees, h.branches);
       else if (a.kind === 'rock') h.stones.push({ ...p, objectId: a.id, y: y - 0.1, r: a.r });
       else h.brush.push({ ...p, objectId: a.id, y, r: a.r });

@@ -37,7 +37,7 @@ export function districtScene(scene, h, instances, paint) {
     };
   }
   const trees = h.district.backdrop;
-  if (trees.length)
+  if (trees.length) {
     instances(
       new T.IcosahedronGeometry(1, 1),
       new T.MeshLambertMaterial(),
@@ -49,8 +49,18 @@ export function districtScene(scene, h, instances, paint) {
       },
       false,
     );
-  for (const { x, z, y, height } of trees)
-    boxes.push([x, y + height * 0.2, -z, 0, 0.42, height * 0.5, 0.42, 0x544332, 0]);
+    // Keep trunks in their own batch so the editor can associate each
+    // trunk and crown with the same owner, independently of the buildings.
+    instances(
+      new T.BoxGeometry(),
+      new T.MeshLambertMaterial({ color: 0x544332 }),
+      trees,
+      ({ x, y, z, height, radius = 0.21 }, m) => {
+        m.position.set(x, y + height * 0.2, -z);
+        m.scale.set(radius * 2, height * 0.5, radius * 2);
+      },
+    );
+  }
   if (h.district.parking) {
     const lot = h.district.parking;
     const cs = Math.cos(lot.yaw),

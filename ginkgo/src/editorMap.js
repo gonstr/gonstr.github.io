@@ -1,3 +1,4 @@
+import { mapRadius } from './editorSelection';
 import { ground, width } from './course';
 import { gridHeight } from './taby';
 import district from './erikslund.json';
@@ -7,7 +8,7 @@ export function overview(atlas, items) {
   return atlas.routes.map((route) => ({ ...route, ...routeFor(route, items) }));
 }
 
-const palette = { pine: '#215345', birch: '#93b856', spruce: '#2a6956', oak: '#56843e', brush: '#749647' };
+const palette = { background: '#44713c', pine: '#215345', birch: '#93b856', spruce: '#2a6956', oak: '#56843e', brush: '#749647' };
 export function relief(atlas) {
   const layer = document.createElement('canvas');
   if (!atlas.real) {
@@ -153,8 +154,7 @@ export function paintMap(canvas, atlas, items, paths, bg, view, active, selectio
     } else if (a.kind === 'rock') {
       circle(a.x, a.y, Math.max(1.5 / k, a.r), '#a8aaa1', '#555f59');
     } else if (a.kind === 'tree' || a.kind === 'brush') {
-      const r = a.kind === 'brush' ? a.r : Math.min(a.height * 0.13, a.r * 5.5);
-      circle(a.x, a.y, Math.max(0.8 / k, r), palette[a.species || a.kind] + 'cf');
+      circle(a.x, a.y, mapRadius(a, k), palette[a.species || a.kind] + 'cf');
       if (k > 3) circle(a.x, a.y, Math.max(1.3 / k, a.r), '#162f26');
     } else {
       const tee = a.kind === 'tee',
@@ -172,11 +172,13 @@ export function paintMap(canvas, atlas, items, paths, bg, view, active, selectio
     }
   };
   for (const kind of ['ledge', 'hill', 'brush', 'tree', 'rock', 'basket', 'tee']) {
-    for (const a of items.values()) if (a.kind === kind && a.id !== ghost?.id) draw(a);
+    for (const a of items.values()) if (a.kind === kind && !(ghost && selection.has(a.id))) draw(a);
   }
-  const chosen = ghost || items.get(selection);
-  if (chosen) {
-    if (ghost) draw(ghost);
+  const start = ghost && items.get(ghost.id);
+  for (const id of selection) {
+    const a = items.get(id);
+    const chosen = ghost ? { ...a, x: a.x + ghost.x - start.x, y: a.y + ghost.y - start.y } : a;
+    if (ghost) draw(chosen);
     circle(chosen.x, chosen.y, Math.max(16 / k, chosen.r || 0), '#ffffea24', '#fff', 2);
     circle(chosen.x, chosen.y, Math.max(16 / k, chosen.r || 0) + 2 / k, null, '#142e26', 1.5);
   }

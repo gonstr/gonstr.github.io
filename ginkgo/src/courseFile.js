@@ -22,17 +22,21 @@ function validCourseFile(file, course) {
     if (p.kind !== kind || p.hole !== hole) return false;
     if (
       !Object.keys(p).every((k) =>
-        ['kind', 'hole', 'x', 'y', 'r', 'ry', 'height', 'species', 'angle'].includes(k)
+        ['kind', 'hole', 'x', 'y', 'r', 'ry', 'height', 'species', 'angle', 'offset'].includes(k)
       )
     )
       return false;
     if (anchor) return Object.keys(p).length === 4;
+    if (p.offset !== undefined && (!['tree', 'brush', 'rock'].includes(kind) || !within(p.offset, -12, 12)))
+      return false;
     if (!within(p.r, 0.05, 40)) return false;
     if (kind === 'tree')
       return (
         within(p.height, 3, 30) &&
         within(p.r, 0.05, 1.5) &&
-        (course === 'taby' ? ['pine', 'spruce', 'birch'] : ['oak']).includes(p.species)
+        (course === 'taby' && /^tree:\d+[AB]?:belt-\d+$/.test(id)
+          ? p.species === 'background'
+          : (course === 'taby' ? ['pine', 'spruce', 'birch'] : ['oak']).includes(p.species))
       );
     if (kind === 'ledge' || kind === 'hill')
       return within(p.height, -12, 12) && within(p.ry, 0.5, 40) && within(p.angle, -7, 7);

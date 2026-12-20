@@ -1,3 +1,5 @@
+import { rectangle, touches, mapRadius, clickTarget } from './editorSelection';
+import ObjectLibrary from './ObjectLibrary';
 import Editor3D from './Editor3D';
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { makeAtlas, editedItems, playCourse, published, terrainModel } from './courseMap';
@@ -9,15 +11,18 @@ import { clamp, ground } from './course';
 import terrainUrl from './taby.bin';
 import './CourseEditor.css';
 
+const shortcuts = { o: 'objects', s: 'select', e: 'hill', m: 'move' };
 const tools = {
+  camera: 'Camera',
   select: 'Select',
-  pan: 'Pan',
+  move: 'Move',
   tree: 'Tree',
+  brush: 'Bush',
   rock: 'Boulder',
   ledge: 'Outcrop',
   hill: 'Elevation',
 };
-const labels = { ...tools, tee: 'Tee pad', basket: 'Basket', brush: 'Shrub' };
+const labels = { ...tools, tee: 'Tee pad', basket: 'Basket' };
 const round = (x) => Math.round(x * 100) / 100;
 const anchor = (item) => ['basket', 'tee'].includes(item?.kind);
 const keyFor = (id) => 'course.editor.v1.' + id;
@@ -42,7 +47,7 @@ function nearestHole(paths, point) {
 
 function snapshot(item) {
   const patch = {};
-  for (const k of ['kind', 'hole', 'x', 'y', 'r', 'ry', 'height', 'species', 'angle']) {
+  for (const k of ['kind', 'hole', 'x', 'y', 'r', 'ry', 'height', 'species', 'angle', 'offset']) {
     if (item[k] !== undefined) patch[k] = item[k];
   }
   return patch;
@@ -58,7 +63,7 @@ function Range({ label, field, min, max, value, onChange, step = 0.1 }) {
   return (
     <label className="ce-range">
       {label}
-      <b>{value} m</b>
+      <b>{round(value)} m</b>
       <input
         aria-label={label}
         type="range"
@@ -103,8 +108,10 @@ function Workspace({ course, grid, setCourse }) {
   const [saved, setSaved] = useState(published[course]);
   const [message, setMessage] = useState('');
   const [active, setActive] = useState('1'),
-    [selection, select] = useState(null),
-    [tool, setTool] = useState('select');
+    [selected, setSelected] = useState(() => new Set()),
+    [box, setBox] = useState(null),
+    [library, setLibrary] = useState(false),
+    [tool, setTool] = useState('camera');
   const [species, setSpecies] = useState(atlas.real ? 'pine' : 'oak');
   const [preview, setPreview] = useState(null);
   const [three, setThree] = useState(false);
@@ -114,18 +121,37 @@ function Workspace({ course, grid, setCourse }) {
     [cursor, setCursor] = useState(null);
   const canvas = useRef(),
     drag = useRef(null),
+    lastClick = useRef(null),
     undo = useRef([]),
     redo = useRef([]),
     fileInput = useRef();
   const items = useMemo(() => editedItems(atlas, changes), [atlas, changes]);
   const paths = useMemo(() => overview(atlas, items), [atlas, items]);
   const path = paths.find((p) => p.id === active);
+  const selection = selected.values().next().value;
   const picked = items.get(selection);
+  const multiple = selected.size > 1;
+  function select(id) {
+    setSelected(new Set(id ? [id] : []));
+    if (!id && tool === 'move') setTool('camera');
+  }
+  function selectMany(ids) {
+    const found = ids.filter((id) => items.has(id));
+    setSelected(new Set(found));
+    if (found.length && !three) {
+      const first = items.get(found[0]);
+      if (!(active === '8A' && first.id === 'tee:8B'))
+        setActive(atlas.real && !anchor(first) ? nearestHole(paths, first) : first.hole);
+    }
+    setTool('camera');
+    setBox(null);
+  }
   const terrain = useMemo(() => terrainModel(atlas, items), [atlas, items]);
   const dirty = JSON.stringify(saved.changes) !== JSON.stringify(changes);
   const file = { version: 1, course, changes };
   const [defaults, setDefaults] = useState({
     tree: { r: 0.24, height: atlas.real ? 15 : 9 },
+    brush: { r: 0.85 },
     rock: { r: 1 },
     ledge: { r: 6, ry: 4, height: 1.5, angle: 0 },
     hill: { r: 10, ry: 10, height: 1, angle: 0 },
@@ -159,12 +185,42 @@ function Workspace({ course, grid, setCourse }) {
     setMessage('');
   }
   function remove() {
-    if (!picked || anchor(picked)) return;
     const next = { ...changes };
-    if (atlas.items.has(selection)) next[selection] = null;
-    else delete next[selection];
+    let count = 0;
+    for (const id of selected) {
+      if (anchor(items.get(id))) continue;
+      if (atlas.items.has(id)) next[id] = null;
+      else delete next[id];
+      count++;
+    }
+    if (count && commit(next)) select(null);
+  }
+  function moveItems(item, dest) {
+    if (!multiple || !selected.has(item.id)) return changeItem(item, dest);
+    const next = { ...changes };
+    for (const id of selected) {
+      const other = items.get(id);
+      next[id] = snapshot({
+        ...other,
+        x: round(other.x + dest.x - item.x),
+        y: round(other.y + dest.y - item.y),
+      });
+    }
+    if (overview(atlas, editedItems(atlas, next)).some(outsideLane)) {
+      setMessage('Move the selection closer to its fairway.');
+      return false;
+    }
+    return commit(next);
+  }
+  function liftGroup(amount) {
+    const next = { ...changes };
+    for (const id of selected) {
+      const item = items.get(id);
+      if (anchor(item)) continue;
+      const field = ['hill', 'ledge'].includes(item.kind) ? 'height' : 'offset';
+      next[id] = snapshot({ ...item, [field]: round((item[field] ?? 0) + amount) });
+    }
     commit(next);
-    select(null);
   }
   function changeItem(item, patch, merge = false) {
     const edit = snapshot({ ...item, ...patch });
@@ -198,9 +254,10 @@ function Workspace({ course, grid, setCourse }) {
       zoom: Math.max(0.1, Math.min((width - 42) / (dx + 35), (height - 96) / (dy + 35))),
     });
     if (p) setActive(p.id);
+    setLibrary(false);
     setFocusId((n) => n + 1);
     select(null);
-    setTool('select');
+    setTool('camera');
   }
   const initial = useRef(true);
   useLayoutEffect(() => {
@@ -215,8 +272,9 @@ function Workspace({ course, grid, setCourse }) {
     }
   });
   useLayoutEffect(() => {
-    if (!three) paintMap(canvas.current, atlas, items, paths, bg, view, active, selection, drag.current?.ghost);
-  }, [atlas, items, paths, bg, view, active, selection, size, preview, three]);
+    if (!three)
+      paintMap(canvas.current, atlas, items, paths, bg, view, active, selected, drag.current?.ghost);
+  }, [atlas, items, paths, bg, view, active, selected, size, preview, three]);
   function point(e) {
     const b = canvas.current.getBoundingClientRect();
     return {
@@ -240,37 +298,54 @@ function Workspace({ course, grid, setCourse }) {
     if (!atlas.real) setActive(hole);
     if (commit({ ...changes, [id]: patch })) select(id);
   }
+  function switchView(enabled) {
+    setLibrary(false);
+    setTool('camera');
+    setThree(enabled);
+  }
+  function activate(next) {
+    if (next === 'move' && !picked) return;
+    setLibrary(next === 'objects' && !library);
+    setTool(next === 'objects' || next === tool ? 'camera' : next);
+    if (next === 'hill') select(null);
+  }
   function down(e) {
     if (e.button !== 0 && e.button !== 1) return;
+    canvas.current.focus({ preventScroll: true });
     canvas.current.setPointerCapture(e.pointerId);
     const p = point(e);
     const start = { x: e.clientX, y: e.clientY, view };
-    if (e.button === 1 || tool === 'pan' || e.shiftKey) {
+    if (e.button === 1 || e.shiftKey || tool === 'camera') {
       drag.current = start;
       return;
     }
-    if (tool !== 'select') {
+    if (defaults[tool]) {
       place(p);
       return;
     }
-    let best,
-      score = Infinity;
+    if (tool === 'select') {
+      drag.current = { ...start, box: true, p };
+      return;
+    }
+    drag.current = { ...start, item: picked };
+  }
+  function clickMap(p, x, y) {
+    const hits = [];
     for (const a of items.values()) {
       const dist = Math.hypot(p.x - a.x, p.y - a.y) * view.zoom;
-      const radius = anchor(a) ? 14 : Math.max(6, (a.r || 0) * view.zoom);
-      const rank = dist + (anchor(a) ? -12 : 0);
-      if (dist <= radius && rank < score) {
-        best = a;
-        score = rank;
-      }
+      const radius = anchor(a) ? 14 : Math.max(7, mapRadius(a, view.zoom) * view.zoom);
+      if (dist <= radius) hits.push({ id: a.id, rank: dist + (anchor(a) ? -12 : 0) });
     }
-    select(best?.id || null);
-    if (best) {
-      if (anchor(best)) {
-        if (!(active === '8A' && best.id === 'tee:8B')) setActive(best.hole);
-      } else setActive(atlas.real ? nearestHole(paths, best) : best.hole);
-      drag.current = { ...start, item: best };
-    } else drag.current = start;
+    hits.sort((a, b) => a.rank - b.rank);
+    const clickId = clickTarget(
+      hits.map((a) => a.id),
+      selected,
+      lastClick.current,
+      x,
+      y
+    );
+    lastClick.current = { x, y };
+    selectMany(clickId ? [clickId] : []);
   }
   function move(e) {
     const d = drag.current;
@@ -280,24 +355,56 @@ function Workspace({ course, grid, setCourse }) {
     }
     const dx = (e.clientX - d.x) / view.zoom,
       dy = (e.clientY - d.y) / view.zoom;
+    if (d.box) {
+      if (!d.end && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 3) return;
+      const b = canvas.current.getBoundingClientRect();
+      d.end = point(e);
+      setBox(rectangle(d.x - b.left, d.y - b.top, e.clientX - b.left, e.clientY - b.top));
+      return;
+    }
     if (!d.item) {
       setView({ ...d.view, x: d.view.x - dx, y: d.view.y - dy });
       return;
     }
     if (!d.ghost && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 3) return;
     d.ghost = { ...d.item, x: round(d.item.x + dx), y: round(d.item.y + dy) };
-    paintMap(canvas.current, atlas, items, paths, bg, view, active, selection, d.ghost);
+    paintMap(canvas.current, atlas, items, paths, bg, view, active, selected, d.ghost);
   }
   function finish(cancel = false) {
     const d = drag.current;
     drag.current = null;
-    if (!cancel && d?.ghost) changeItem(d.item, d.ghost);
+    setBox(null);
+    if (!cancel && d?.box && !d.end) clickMap(d.p, d.x, d.y);
+    else {
+      lastClick.current = null;
+      if (!cancel && d?.ghost) moveItems(d.item, d.ghost);
+      if (d?.item) setTool('camera');
+      if (!cancel && d?.box && d.end) {
+        const area = rectangle(d.p.x, d.p.y, d.end.x, d.end.y);
+        selectMany([...items.values()].filter((a) => touches(a, area, view.zoom)).map((a) => a.id));
+      }
+    }
     setSize((v) => v + 1);
   }
   useEffect(() => {
     function keys(e) {
-      if (preview || ['INPUT', 'SELECT'].includes(e.target.tagName)) return;
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+      if (preview || e.target.matches('textarea,input:not([type=range]),[contenteditable=true]')) return;
+      const key = e.key.toLowerCase();
+      if (!e.ctrlKey && !e.metaKey && !e.altKey && shortcuts[key]) {
+        e.preventDefault();
+        if (!e.repeat) {
+          e.target.blur?.();
+          activate(shortcuts[key]);
+        }
+        return;
+      }
+      if (e.target.matches('select,input') && e.key !== 'Escape') return;
+      if (!three && !e.ctrlKey && !e.metaKey && !e.altKey && ['a', 'd'].includes(key)) {
+        e.preventDefault();
+        setView((v) => ({ ...v, x: v.x + ((key === 'a' ? -1 : 1) * (e.shiftKey ? 90 : 30)) / v.zoom }));
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && key === 'z') {
         e.preventDefault();
         history(!e.shiftKey);
       }
@@ -306,9 +413,13 @@ function Workspace({ course, grid, setCourse }) {
         remove();
       }
       if (e.key === 'Escape') {
+        if (library) {
+          setLibrary(false);
+          return;
+        }
         finish(true);
-        setTool('select');
-        select(null);
+        if (tool === 'camera') select(null);
+        setTool('camera');
       }
     }
     window.addEventListener('keydown', keys);
@@ -359,10 +470,11 @@ function Workspace({ course, grid, setCourse }) {
       setMessage('Pick a valid backup for this course.');
     }
   }
-  const value = tool === 'select' ? picked : defaults[tool];
-  const kind = tool === 'select' ? picked?.kind : tool;
+  const inspecting = tool === 'camera' || tool === 'move';
+  const value = inspecting ? (multiple ? null : picked) : defaults[tool];
+  const kind = inspecting ? picked?.kind : tool;
   const adjust = (patch) => {
-    if (tool === 'select') changeItem(picked, patch);
+    if (inspecting) changeItem(picked, patch);
     else setDefaults({ ...defaults, [tool]: { ...value, ...patch } });
   };
   const dist = Array.from({ length: 64 }, (_, i) =>
@@ -385,10 +497,10 @@ function Workspace({ course, grid, setCourse }) {
           <option value="homeward">Homeward</option>
         </select>
         <div className="ce-views" aria-label="Editor view">
-          <button aria-pressed={!three} onClick={() => setThree(false)}>
+          <button aria-pressed={!three} onClick={() => switchView(false)}>
             Map
           </button>
-          <button aria-pressed={three} onClick={() => setThree(true)}>
+          <button aria-pressed={three} onClick={() => switchView(true)}>
             3D
           </button>
         </div>
@@ -409,6 +521,7 @@ function Workspace({ course, grid, setCourse }) {
           style={three ? { visibility: 'hidden' } : undefined}
           ref={canvas}
           aria-label="Course map"
+          tabIndex={-1}
           data-tool={tool}
           onWheel={(e) => zoom(Math.exp(-e.deltaY * 0.002), point(e))}
           onPointerDown={down}
@@ -423,31 +536,60 @@ function Workspace({ course, grid, setCourse }) {
               active,
               changes,
               items,
-              select,
+              setTool,
               picked,
               tool,
               defaults,
-              changeItem,
+              selected,
+              terrain,
+              selectMany,
+              setBox,
+              moveItems,
               place,
               focusId,
               preview,
             }}
           />
         )}
+        {box && <div className="ce-marquee" style={box} />}
         <div className="ce-tools">
-          {Object.entries(tools).map(([k, v]) => (
-            <button
-              key={k}
-              aria-pressed={tool === k}
-              onClick={() => {
-                setTool(k);
-                select(null);
-              }}
-            >
-              {v}
-            </button>
-          ))}
+          <button
+            aria-pressed={tool === 'camera' && !library}
+            aria-keyshortcuts="Escape"
+            onClick={() => activate('camera')}
+          >
+            Camera <kbd>Esc</kbd>
+          </button>
+          {Object.entries(shortcuts).map(([key, mode]) =>
+            mode === 'move' && !picked ? null : (
+              <button
+                key={key}
+                className={mode === 'objects' ? 'ce-library-button' : undefined}
+                aria-keyshortcuts={key.toUpperCase()}
+                aria-expanded={mode === 'objects' ? library : undefined}
+                aria-pressed={
+                  mode === 'objects' ? library || (!!defaults[tool] && tool !== 'hill') : tool === mode
+                }
+                onClick={() => activate(mode)}
+              >
+                {mode === 'objects' ? '＋ Objects' : tools[mode]} <kbd>{key.toUpperCase()}</kbd>
+              </button>
+            )
+          )}
         </div>
+        {library && (
+          <ObjectLibrary
+            real={atlas.real}
+            close={() => setLibrary(false)}
+            choose={({ kind, species: type, values }) => {
+              if (type) setSpecies(type);
+              setDefaults({ ...defaults, [kind]: values });
+              setTool(kind);
+              select(null);
+              setLibrary(false);
+            }}
+          />
+        )}
         {!three && (
           <>
             <div className="ce-zoom">
@@ -513,19 +655,56 @@ function Workspace({ course, grid, setCourse }) {
           </button>
         </div>
         <section>
-          <h2>{labels[kind] || 'Select an object'}</h2>
-          {tool === 'select' && !picked && (
+          <h2>
+            {tool === 'select' ? 'Select' : multiple ? selected.size + ' selected' : labels[kind] || 'Camera'}
+          </h2>
+          {picked && inspecting && (
             <p>
-              Drag a tree, rock, tee or basket to move it. Scroll to zoom.{' '}
-              {three ? 'Right-drag to look around. Shift-drag to pan.' : 'Drag empty space to pan.'}
+              {tool === 'move'
+                ? 'Drag to move the selection. Release to return to the camera.'
+                : 'Press M to move the selection.'}
             </p>
           )}
-          {tool === 'pan' && <p>Drag to explore. Shift-drag works with any tool.</p>}
+          {multiple && inspecting && (
+            <>
+              <p>Choose one object below to edit it separately.</p>
+              <select aria-label="Edit one object" value="" onChange={(e) => select(e.target.value)}>
+                <option value="" disabled>
+                  Edit one object…
+                </option>
+                {[...selected].map((id) => {
+                  const a = items.get(id);
+                  return (
+                    <option key={id} value={id}>
+                      {a.species || labels[a.kind]} · {a.x.toFixed(1)}, {a.y.toFixed(1)}
+                    </option>
+                  );
+                })}
+              </select>
+              <div className="ce-row ce-group">
+                <button onClick={() => liftGroup(-0.25)}>↓ 25 cm</button>
+                <button onClick={() => liftGroup(0.25)}>↑ 25 cm</button>
+                <button className="ce-remove" onClick={remove}>
+                  Delete
+                </button>
+              </div>
+              <p>Height and delete skip tees and baskets.</p>
+            </>
+          )}
+          {tool === 'select' && (
+            <p>Click an object or drag a box across it. Release to return to the camera.</p>
+          )}
+          {tool === 'camera' && !picked && (
+            <p>
+              {three ? 'Drag to look around. Shift-drag to pan.' : 'Drag to pan. Scroll to zoom.'} Press S to
+              select or O to open the object library.
+            </p>
+          )}
           {defaults[tool] && (
             <p>
               {tool === 'hill'
                 ? 'Choose a positive height to raise terrain or a negative height to lower it. Click to place a smooth mound or hollow.'
-                : 'Click the map to place. Switch to Select to move or adjust it.'}
+                : 'Click to place copies. Press Esc to inspect the last one or M to move it.'}
             </p>
           )}
           {kind === 'tree' && tool === 'tree' && atlas.real && (
@@ -535,9 +714,18 @@ function Workspace({ course, grid, setCourse }) {
               <option value="birch">Birch</option>
             </select>
           )}
-          {picked && tool === 'select' && (
+          {picked && !multiple && inspecting && (
             <p>
-              {picked.species || labels[kind]} · {picked.x.toFixed(1)}, {picked.y.toFixed(1)} m
+              {picked.species === 'background' ? 'Background tree' : picked.species || labels[kind]} ·{' '}
+              {picked.x.toFixed(1)}, {picked.y.toFixed(1)} m
+              {picked.species === 'background' && (
+                <>
+                  <br />
+                  Scenery only. Discs pass through this tree.
+                </>
+              )}
+              <br />
+              Press S and click again to cycle through overlapping objects.
             </p>
           )}
           {value?.r && (
@@ -551,20 +739,48 @@ function Workspace({ course, grid, setCourse }) {
               onChange={adjust}
             />
           )}
-          {kind === 'ledge' && (
+          {value && ['tree', 'rock', 'brush'].includes(kind) && (
+            <>
+              <Range
+                label="Ground offset"
+                field="offset"
+                min={-12}
+                max={12}
+                step={0.05}
+                value={value.offset ?? 0}
+                onChange={adjust}
+              />
+              <div className="ce-row">
+                <button
+                  disabled={value.offset <= -12}
+                  onClick={() => adjust({ offset: Math.max(-12, round((value.offset ?? 0) - 0.1)) })}
+                >
+                  ↓ 10 cm
+                </button>
+                <button onClick={() => adjust({ offset: 0 })}>Ground</button>
+                <button
+                  disabled={value.offset >= 12}
+                  onClick={() => adjust({ offset: Math.min(12, round((value.offset ?? 0) + 0.1)) })}
+                >
+                  ↑ 10 cm
+                </button>
+              </div>
+            </>
+          )}
+          {value && kind === 'ledge' && (
             <Range label="Depth radius" field="ry" min={1} max={40} value={value.ry} onChange={adjust} />
           )}
           {value?.height !== undefined && (
             <Range
-              label="Height"
+              label={kind === 'ledge' ? 'Height above ground' : 'Height'}
               field="height"
-              min={kind === 'tree' ? 3 : kind === 'hill' ? -12 : 0}
+              min={kind === 'tree' ? 3 : -12}
               max={kind === 'tree' ? 30 : 12}
               value={value.height}
               onChange={adjust}
             />
           )}
-          {picked && tool === 'select' && (
+          {picked && !multiple && inspecting && (
             <div className="ce-row">
               {changes[selection] && atlas.items.has(selection) && (
                 <button
@@ -596,7 +812,8 @@ function Workspace({ course, grid, setCourse }) {
         </div>
         <section className="ce-files">
           <b>
-            {dirty ? 'Local draft' : 'Project version'} · {Object.keys(changes).length} edits
+            {dirty ? 'Local draft' : 'Project version'} · {Object.keys(changes).length}{' '}
+            {Object.keys(changes).length === 1 ? 'edit' : 'edits'}
           </b>
           <p role="status">
             {message || 'Drafts stay in this browser. Save to project to include edits in the next build.'}

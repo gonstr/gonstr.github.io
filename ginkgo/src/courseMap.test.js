@@ -135,3 +135,83 @@ test('3D editing uses the playable trees, branch owners, stones and pins of just
     expect(h.stones.every((b) => layout.items.get(b.objectId)?.kind === 'rock')).toBe(true);
   }
 });
+
+test.each(['homeward', 'taby'])(
+  '%s obstacle offsets follow the sculpted ground in editor and play',
+  (name) => {
+    const layout = name === 'taby' ? atlas : makeAtlas(name);
+    const location = layout.routes[0].frame.world(3, 21);
+    const site = { hole: '1', ...location };
+    const changes = {
+      'ledge:1:test': { ...site, kind: 'ledge', r: 5, ry: 4, height: -0.4, angle: 0 },
+      'tree:1:test': {
+        ...site,
+        kind: 'tree',
+        species: layout.real ? 'pine' : 'oak',
+        r: 0.2,
+        height: 10,
+        offset: 1,
+      },
+      'rock:1:test': { ...site, kind: 'rock', r: 1.25, offset: -0.45 },
+      'brush:1:test': { ...site, kind: 'brush', r: 0.65, offset: 0.2 },
+    };
+    const terrain = terrainModel(layout, editedItems(layout, changes));
+    const hits = new Set();
+    terrain.selectAt(location.x + 4.8, location.y, '1', hits);
+    expect(hits.has('ledge:1:test')).toBe(true);
+    const [played] = playCourse(layout, changes);
+    for (const h of [played, ...playCourse(layout, changes, '1')]) {
+      const soil = ground(h, 3, 21);
+      const tree = h.trees.find((t) => t.objectId === 'tree:1:test');
+      expect(tree.base).toBeCloseTo(soil + 1);
+      expect(h.branches.find((b) => b.objectId === tree.objectId).y).toBeCloseTo(
+        tree.base + (layout.real ? 3.5 : 2.8)
+      );
+      expect(h.stones.find((b) => b.objectId === 'rock:1:test').y).toBeCloseTo(soil - 0.55);
+      expect(h.brush.find((b) => b.objectId === 'brush:1:test').y).toBeCloseTo(soil + 0.2);
+      if (h.worldForest) {
+        const base = soil + h.originHeight;
+        expect(h.worldForest.trees.find((t) => t.objectId === tree.objectId).base).toBeCloseTo(base + 1);
+        expect(h.worldForest.stones.find((b) => b.x === site.x && b.z === -site.y).y).toBeCloseTo(
+          base - 0.55
+        );
+        expect(h.worldForest.brush.find((b) => b.x === site.x && b.z === -site.y).y).toBeCloseTo(base + 0.2);
+      }
+    }
+  }
+);
+
+test('Täby backdrop trunks and crowns have stable editable owners across holes', () => {
+  const seen = new Map();
+  for (const h of course) {
+    for (const t of h.district.backdrop) {
+      const item = atlas.items.get(t.objectId);
+      expect(item?.species).toBe('background');
+      if (seen.has(t.index)) expect(seen.get(t.index)).toBe(t.objectId);
+      seen.set(t.index, t.objectId);
+    }
+  }
+  expect(seen.size).toBeGreaterThan(0);
+  const tree = course[0].district.backdrop[0];
+  const objectId = tree.objectId;
+  const item = atlas.items.get(objectId);
+  const patch = edit(objectId, {
+    species: item.species,
+    height: 12,
+    r: 0.29,
+    offset: -0.4,
+    ...course[0].frame.world(1, 10),
+  });
+  const changes = { [objectId]: patch };
+  expect(validCourseFile({ version: 1, course: 'taby', changes }, 'taby')).toBe(true);
+  const [h] = playCourse(atlas, changes, '1');
+  const moved = h.district.backdrop.filter((t) => t.objectId === objectId);
+  expect(moved).toHaveLength(1);
+  expect(moved[0].x).toBeCloseTo(1);
+  expect(moved[0].z).toBeCloseTo(10);
+  expect(moved[0].y).toBeCloseTo(h.height(1, 10) - 0.4);
+  expect(moved[0].radius).toBe(0.29);
+  expect(h.trees.some((t) => t.objectId === objectId)).toBe(false);
+  const removed = playCourse(atlas, { [objectId]: null });
+  expect(removed.some((h) => h.district.backdrop.some((t) => t.objectId === objectId))).toBe(false);
+});

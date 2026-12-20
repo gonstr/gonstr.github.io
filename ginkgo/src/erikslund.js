@@ -119,6 +119,7 @@ export function neighbourhood(h, frame, heading) {
   // Generate in map space, retaining the same trees when seen from another tee.
   const rand = randomStream(913);
   const backdrop = [];
+  let beltIndex = 0;
   for (const [u, v, endX, endY] of [
     [383, 127, 565, 144],
     [399, 186, 509, 200],
@@ -141,6 +142,8 @@ export function neighbourhood(h, frame, heading) {
         v + ((endY - v) * i) / count + rand() * 14 - 7,
       );
       const height = 8 + rand() * 11;
+      // Number before per-hole culling so all views refer to the same tree.
+      const index = beltIndex++;
       if (
         Math.abs(x) > 185 ||
         Math.abs(z - frame.z / 2) > 200 ||
@@ -148,7 +151,7 @@ export function neighbourhood(h, frame, heading) {
         lots.some((l) => l.edge(x, z) < 3)
       )
         continue;
-      backdrop.push({ x, z, height, y: h.height(x, z) });
+      backdrop.push({ index, x, z, height, y: h.height(x, z) });
     }
   }
   // Entrance courtyard facing the third green and play area by the sixth tee.

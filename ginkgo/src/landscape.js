@@ -32,7 +32,7 @@ export function groundMesh(h) {
   return mesh;
 }
 
-function terrain(scene, h, rand, physics) {
+function terrain(scene, h, rand, physics, track) {
   const turf = paint(512, 512, (ctx, w) => {
     ctx.fillStyle = '#edf4d1';
     ctx.fillRect(0, 0, w, w);
@@ -76,6 +76,7 @@ function terrain(scene, h, rand, physics) {
   const land = new T.Mesh(mesh, new T.MeshStandardMaterial({ map: turf, vertexColors: true, roughness: 1 }));
   land.receiveShadow = true;
   scene.add(land);
+  track?.terrain(land);
   physics?.terrain(mesh);
 
   if (h.height) return;
@@ -112,7 +113,7 @@ function terrain(scene, h, rand, physics) {
 
 export function landscape(scene, h, physics, sightline, track) {
   const rand = randomStream(1678 + h.id);
-  terrain(scene, h, rand, physics);
+  terrain(scene, h, rand, physics, track);
   const dummy = new T.Object3D();
   function instances(geo, mat, items, place, shadow = true) {
     const batch = new T.InstancedMesh(geo, mat, items.length);
@@ -287,6 +288,20 @@ function alpineForest(h, physics, rand, instances, grass, blooms, track) {
       return new T.Color(h.theme === 1 ? 0x8c793b : 0x719945).multiplyScalar(0.8 + 0.3 * (i % 3));
     },
   );
+  // Hand-placed bushes use the course brush sensors, independent of nearby oaks.
+  if (h.brush?.length) {
+    instances(
+      new T.IcosahedronGeometry(1, 1),
+      new T.MeshLambertMaterial({ map: leavesMap }),
+      h.brush.flatMap(b => [b, b, b, b, b]),
+      ({ x, y, z, r }, m, i) => {
+        const a = (i % 5) * tau / 5;
+        m.position.set(x + r * 0.46 * Math.cos(a), y + r * (0.38 + 0.13 * Math.sin(2 * a)), -z + r * 0.46 * Math.sin(a));
+        m.scale.set(0.63 * r, 0.73 * r, 0.6 * r);
+        return new T.Color(h.theme === 1 ? 0xc89535 : 0x76a941).multiplyScalar(0.9 + 0.18 * Math.cos(a));
+      },
+    );
+  }
   const clearing = (x, z) => h.id === 8 && Math.hypot(x - h.x - 12, z - h.z - 9.5) < 4.8;
   const stones = alpineScatter(h, grass, blooms);
   const stone = new T.IcosahedronGeometry(1, 2);
