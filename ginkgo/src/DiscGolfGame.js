@@ -369,7 +369,7 @@ export default function DiscGolfGame({ onClose, special = false }) {
         course={saved.mode === 'taby' ? 'Täby Disc Golf' : 'Homeward'}
         onBack={() => setScreen(previousMenu)}
         onPlay={(players, preview) => {
-          if (soloPicker) setSaved({ ...saved, golfer: players[0], preview: !!players[0].directorsView && preview });
+          if (soloPicker) setSaved({ ...saved, golfer: players[0] });
           else {
             setSaved({ ...saved, preview });
             setLineup(players);
@@ -548,13 +548,12 @@ export function Round({ onMenu, saved, taby, bests, setBests, lineup, online, sp
   const selections = useRef({ [number]: settings.disc });
   const [phase, setPhase] = useState('ready');
   const pending = local?.pending;
-  const [soloPreview, setPreview] = useState(special || !!saved.preview);
+  const [soloPreview, setPreview] = useState(special);
   const [viewActive, setViewActive] = useState(false);
-  const [soloViews, setSoloViews] = useState(0);
   const [soloRetries, setSoloRetries] = useState(0);
   const fullGuide = online ? online.room.preview !== false : local ? saved.preview : soloPreview;
-  const director = golfer?.directorsView && !watching && !(local ? fullGuide : saved.preview);
-  const viewsLeft = viewLimit - (local ? local.viewsUsed ?? 0 : soloViews);
+  const director = !!local && golfer.directorsView && !watching && !fullGuide;
+  const viewsLeft = viewLimit - (local?.viewsUsed ?? 0);
   const preview = !!fullGuide || !!(director && viewActive);
   const canChangeGuide = director ? viewsLeft > 0 && !viewActive : !local;
   const guideName = director ? 'Director’s Cut' : 'Aim assist';
@@ -935,10 +934,7 @@ export function Round({ onMenu, saved, taby, bests, setBests, lineup, online, sp
   function select(i, reset = false, advance = false) {
     if (!freePlay && i > completed) return;
     cancel();
-    if (advance && lastHole) {
-      setSoloViews(0);
-      setSoloRetries(0);
-    } else if (viewActive) setSoloViews(n => n + 1);
+    if (advance && lastHole) setSoloRetries(0);
     setViewActive(false);
     // The picker can jump ahead in a paired round, or return to a paused lie.
     const target = story && matchFor(holes[i].n);
@@ -1041,7 +1037,6 @@ export function Round({ onMenu, saved, taby, bests, setBests, lineup, online, sp
     if (director && viewActive) {
       shot.directorsView = true;
       setViewActive(false);
-      if (!local) setSoloViews(n => n + 1);
     }
     charge.current = null;
     cancelAnimationFrame(meter.frame);

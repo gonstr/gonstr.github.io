@@ -124,16 +124,26 @@
   align-items: center;
   gap: 12px;
   margin-bottom: 18px;
+  padding: 6px 14px;
+  border: 1px solid #ffffff24;
+  border-radius: 12px;
+  background: #102c28aa;
 }
-.aim-choice select {
-  font: inherit;
-  background: #163b33;
-  color: var(--sage);
-  border: 1px solid #ffffff66;
-  border-radius: 10px;
-  padding: 8px 12px;
-  cursor: pointer;
+.aim-choice > strong { margin-right: 8px; }
+.aim-choice > span { color: var(--sage); font-size: 13px; }
+.aim-choice label {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 36px;
 }
+.aim-choice input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--sage);
+}
+.aim-choice label:has(input:enabled), .aim-choice input:enabled { cursor: pointer; }
 .hole-score {
   display: inline-block;
   min-width: 2em;

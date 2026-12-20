@@ -101,7 +101,7 @@ test('solo can switch guides but local multiplayer shares the setup selection', 
   expect(cards[5]).toHaveTextContent('Paul McBeth');
   expect(cards[5]).toHaveTextContent('The Goat');
   expect(cards[5]).toHaveTextContent('Tree kicks favor the fairway');
-  expect(cards[4]).toHaveTextContent('3 flight previews per round');
+  expect(cards[4]).not.toHaveTextContent('flight previews');
   for (const card of cards) {
     expect(card.querySelector('.player-perks')).not.toHaveTextContent(/Director’s Cut|Champ Luck|Clutch|[·•]/);
   }
@@ -139,14 +139,17 @@ test('solo can switch guides but local multiplayer shares the setup selection', 
   act(() => host.querySelector('.round-menu button:last-child').click());
   act(() => host.querySelectorAll('.golf-choice')[1].click());
   act(() => host.querySelector('.golf-choice').click());
-  const select = host.querySelector('.aim-choice select');
-  expect(select.value).toBe('short');
-  act(() => {
-    select.value = 'full';
-    select.dispatchEvent(new Event('change', { bubbles: true }));
-  });
+  const assist = host.querySelector('.aim-choice input[type="checkbox"]');
+  expect(assist.closest('[role="group"]')).toHaveAccessibleName('Lobby settings');
+  expect(assist).toHaveAccessibleName('Aim assist');
+  const kevin = host.querySelectorAll('.golfers button')[4];
+  expect(kevin).toHaveTextContent('3 flight previews per round');
+  expect(assist).not.toBeChecked();
+  act(() => assist.click());
+  expect(assist).toBeChecked();
+  expect(kevin).not.toHaveTextContent('flight previews');
   const golfers = host.querySelectorAll('.golfers button');
-  act(() => golfers[0].click());
+  act(() => kevin.click());
   act(() => golfers[1].click());
   act(() => host.querySelector('.local-start button').click());
   const locked = host.querySelector('[title^="Flight path"]');
@@ -216,19 +219,19 @@ test('Kevin can activate a full preview with V in a short-guide round', async ()
   expect(guide).toHaveAttribute('aria-pressed', 'true');
 });
 
-test('Kevin can opt into unlimited solo aim assist at setup', async () => {
+test('Kevin uses the standard solo guide without a setup selector or use limit', async () => {
   await visit('/discgolf/');
   act(() => host.querySelector('.golf-choice').click());
   act(() => host.querySelector('.golf-choice').click());
   act(() => host.querySelectorAll('.golfers button')[4].click());
-  const choice = host.querySelector('.aim-choice select');
-  act(() => {
-    choice.value = 'full';
-    choice.dispatchEvent(new Event('change', { bubbles: true }));
-  });
+  expect(host.querySelector('.aim-choice, select')).toBeNull();
   act(() => host.querySelector('.local-start button').click());
   const guide = host.querySelector('[aria-label="Aim assist"]');
-  expect(guide).toHaveAttribute('aria-pressed', 'true');
-  act(() => guide.click());
   expect(guide).toHaveAttribute('aria-pressed', 'false');
+  for (let i = 0; i < 4; i++) {
+    act(() => { window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyV' })); });
+    expect(guide).toHaveAttribute('aria-pressed', 'true');
+    act(() => guide.click());
+    expect(guide).toHaveAttribute('aria-pressed', 'false');
+  }
 });

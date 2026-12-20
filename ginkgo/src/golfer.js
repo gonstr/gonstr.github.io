@@ -179,12 +179,11 @@ export function createGolfer(scene, group, outfit = 'player') {
     part(spine, ink, -0.102, 0.24, -0.146, 0.03, 0.009, 0.005).rotation.z = -0.32;
     part(hip, 0x18171a, 0, -0.061, 0, 0.22, 0.021, 0.175, band);
   } else if (kevin) {
-    // A folded hood, wide collar and the two straps of his disc bag.
+    // Folded hood and wide collar.
     part(spine, jacketColor, 0, 0.335, 0.135, 0.202, 0.154, 0.112);
     part(spine, trim, 0, 0.41, 0.095, 0.173, 0.085, 0.103);
     for (const side of [-1, 1]) {
       part(spine, jacketColor, side * 0.08, 0.36, -0.087, 0.066, 0.109, 0.065).rotation.z = -side * 0.65;
-      part(spine, trim, side * 0.154, 0.244, -0.09, 0.035, 0.162, 0.043).rotation.z = -side * 0.15;
     }
     part(spine, 0xdb4945, -0.084, 0.205, -0.144, 0.029, 0.029, 0.009);
     part(spine, cream, -0.084, 0.205, -0.153, 0.009, 0.024, 0.003).rotation.z = 0.65;

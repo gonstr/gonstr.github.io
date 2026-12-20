@@ -40,3 +40,28 @@ test('David’s two mulligans are listed in all player pickers', () => {
     delete global.IS_REACT_ACT_ENVIRONMENT;
   }
 });
+
+test('only the host can change the shared aim assist checkbox', () => {
+  global.IS_REACT_ACT_ENVIRONMENT = true;
+  const host = document.createElement('div');
+  const root = createRoot(host);
+  const setPreview = jest.fn();
+  const render = (seat, preview) => act(() => root.render(
+    <Picker lobby={{ picks: [], seat, preview, setPreview }} />
+  ));
+  try {
+    render(0, false);
+    const assist = host.querySelector('.aim-choice input');
+    act(() => assist.click());
+    expect(setPreview).toHaveBeenCalledWith(true);
+    render(1, true);
+    expect(assist).toBeChecked();
+    expect(assist).toBeDisabled();
+    expect(host).toHaveTextContent('Set by host');
+    act(() => assist.click());
+    expect(setPreview).toHaveBeenCalledTimes(1);
+  } finally {
+    act(() => root.unmount());
+    delete global.IS_REACT_ACT_ENVIRONMENT;
+  }
+});

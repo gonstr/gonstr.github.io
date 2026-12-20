@@ -71,7 +71,7 @@ export const golfers = [
     slipChance: 0.1,
     color: '#d5c5ff',
     title: 'The professional',
-    perks: [`${viewLimit} flight previews per round`, 'Steady putts', 'Fewer chain-outs', '10% tee slip risk'],
+    perks: ['Steady putts', 'Fewer chain-outs', '10% tee slip risk'],
   },
   {
     name: 'Paul McBeth',

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { golfers, localTotals } from './localRound';
+import { golfers, localTotals, viewLimit } from './localRound';
 import { portraits } from './localGolfers';
 import { relative } from './scorecard';
 
@@ -43,27 +43,19 @@ export function Picker({ onBack, onPlay, course, lobby, solo = false }) {
         <h1>{solo || lobby ? 'Choose your golfer' : 'Choose your golfers'}</h1>
         <p>{course} · {solo ? 'Pick one golfer for your round.' : lobby ? 'Invite up to three friends. Each player picks one golfer.' : 'Pick 2–4 golfers in tee order. Take turns on this computer.'}</p>
         {lobby?.banner}
-        {solo && selected[0]?.directorsView && (
-          <label className="aim-choice">
-            <strong>Aim guide</strong>
-            <select value={preview ? 'full' : 'short'} onChange={e => setPreview(e.target.value === 'full')}>
-              <option value="short">Short guide · Director’s Cut ×3</option>
-              <option value="full">Flight path · Toggle anytime</option>
-            </select>
-          </label>
-        )}
         {!solo && (
-          <div className="aim-choice">
-            <strong>Aim guide for everyone</strong>
-            {lobby && lobby.seat !== 0 ? (
-              <span>{fullPath ? 'Flight path' : 'Short guide'} · Host’s choice</span>
-            ) : (
-              <select aria-label="Aim guide for everyone" value={fullPath ? 'full' : 'short'}
-                onChange={(event) => (lobby ? lobby.setPreview : setPreview)(event.target.value === 'full')}>
-                <option value="full">Flight path</option>
-                <option value="short">Short guide</option>
-              </select>
-            )}
+          <div className="aim-choice" role="group" aria-label="Lobby settings">
+            <strong>Lobby settings</strong>
+            <label>
+              <input
+                type="checkbox"
+                checked={!!fullPath}
+                disabled={!!lobby && lobby.seat !== 0}
+                onChange={event => (lobby ? lobby.setPreview : setPreview)(event.target.checked)}
+              />
+              Aim assist
+            </label>
+            {lobby && lobby.seat !== 0 && <span>Set by host</span>}
           </div>
         )}
         <div className="golfers">
@@ -85,6 +77,7 @@ export function Picker({ onBack, onPlay, course, lobby, solo = false }) {
                 </span>
                 <span>Putt range <b>{g.puttRange} m</b></span>
                 <span className="player-perks">
+                  {!solo && !fullPath && g.directorsView && <span>{viewLimit} flight previews per round</span>}
                   {g.perks.map((perk) => <span key={perk}>{perk}</span>)}
                 </span>
               </button>

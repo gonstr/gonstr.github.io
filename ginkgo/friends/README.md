@@ -19,10 +19,6 @@ V toggles the guide. Hold and release the mouse or Space for power.
 Within 18 m (21 m for Maxi, 23 m for Kevin, 25 m for Paul), click once as the dot crosses the centre. Space skips a computer
 throw or animation. Press C on your turn to see the scorecard.
 
-With Kevin’s short guide, V activates Director’s Cut for the next throw.
-It shows the full flight path three times per round. Uncheck Short guide
-before starting to toggle the flight path freely instead.
-
 David gets two free rethrows per round. When playing as David, check the
 indicator under the scores. Click Rethrow or press M after a miss and before
 your next throw. A computer throw already in progress finishes first.
