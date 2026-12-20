@@ -151,7 +151,6 @@ function setup() {
       r.name +
       '</div><small>' +
       r.title +
-      (i === 0 ? ' · ' + mulliganLimit + ' mulligans' : '') +
       '</small>' +
       stat('Power', r.power + '%') +
       stat('Consistency', r.consistency + '%') +
@@ -173,7 +172,7 @@ function select(i) {
   choice = i;
   choices.forEach((_, j) => $('cards').children[j].setAttribute('aria-pressed', j === i));
   $('guideChoice').hidden = !choices[i].directorsView;
-  $('tag').textContent = choices[i].perks.join(' · ');
+  $('tag').textContent = choices[i].perks.join('\n');
   $('start').textContent = 'Play as ' + choices[i].name + '   →';
 }
 async function init() {

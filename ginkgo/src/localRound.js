@@ -16,7 +16,7 @@ export const golfers = [
     putting: 1,
     color: '#ffc563',
     title: 'The wildcard',
-    perks: ['Longer perfect throws', 'Bigger skips on hard ground'],
+    perks: [`${mulliganLimit} mulligans per round`, 'Longer perfect throws', 'Bigger skips on hard ground'],
   },
   {
     name: 'Maxi',
@@ -71,7 +71,7 @@ export const golfers = [
     slipChance: 0.1,
     color: '#d5c5ff',
     title: 'The professional',
-    perks: ['Director’s Cut · 3× per round', 'Steady putts', 'Fewer chain-outs', '10% tee slip risk'],
+    perks: [`${viewLimit} flight previews per round`, 'Steady putts', 'Fewer chain-outs', '10% tee slip risk'],
   },
   {
     name: 'Paul McBeth',
@@ -86,9 +86,9 @@ export const golfers = [
     extraWindow: 200,
     effects: { champLuck: 0.8, edgeRisk: 0 },
     perks: [
-      'Champ Luck · Tree kicks favor the fairway',
-      'Clutch · Longer perfect release window',
-      'No chain-outs from edge hits',
+      'Tree kicks favor the fairway',
+      'Wider perfect window',
+      'No edge chain-outs',
     ],
   },
 ].map((golfer) => ({ ...golfer, meter: 100 / golfer.consistency }));

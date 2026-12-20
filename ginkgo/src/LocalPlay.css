@@ -61,14 +61,12 @@
   display: grid;
   gap: 5px;
   margin-top: 4px;
-  padding: 10px 0 0 14px;
+  padding-top: 10px;
   border-top: 1px solid #ffffff24;
   font-size: 13px;
   line-height: 1.35;
   color: #e1ebe4;
 }
-.player-perks > span { display: list-item; list-style: disc; }
-.player-perks > span::marker { color: var(--accent); }
 .local-start {
   display: flex;
   align-items: center;

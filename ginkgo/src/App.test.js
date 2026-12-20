@@ -100,7 +100,11 @@ test('solo can switch guides but local multiplayer shares the setup selection', 
   expect(cards).toHaveLength(6);
   expect(cards[5]).toHaveTextContent('Paul McBeth');
   expect(cards[5]).toHaveTextContent('The Goat');
-  expect(cards[5]).toHaveTextContent('Champ Luck');
+  expect(cards[5]).toHaveTextContent('Tree kicks favor the fairway');
+  expect(cards[4]).toHaveTextContent('3 flight previews per round');
+  for (const card of cards) {
+    expect(card.querySelector('.player-perks')).not.toHaveTextContent(/Director’s Cut|Champ Luck|Clutch|[·•]/);
+  }
   expect(cards[4]).toHaveTextContent('Kevin');
   expect(cards[4]).toHaveTextContent('The professional');
   expect(cards[4]).toHaveTextContent('Steady putts');

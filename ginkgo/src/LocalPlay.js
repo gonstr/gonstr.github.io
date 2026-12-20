@@ -85,7 +85,6 @@ export function Picker({ onBack, onPlay, course, lobby, solo = false }) {
                 </span>
                 <span>Putt range <b>{g.puttRange} m</b></span>
                 <span className="player-perks">
-                  {g.mulligan && <span>2 mulligans per round</span>}
                   {g.perks.map((perk) => <span key={perk}>{perk}</span>)}
                 </span>
               </button>
