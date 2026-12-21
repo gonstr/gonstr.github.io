@@ -37,13 +37,14 @@ Each board gives the player a limited number of drops. A drop creates a circular
 | Segmented shell | Lights on the first hit and breaks on the second. | A delicate glass blossom |
 | Split diamond | Stores one hit, then emits on the next. The charge can carry between drops. | A reservoir fills and spills |
 | Remote diamond with a dashed thread | A hit at the inlet sends a wave from the distant outlet after a short delay. | Paired plants joined by visible roots |
-| Wall | Stops a wave wherever the straight path to an object crosses the wall. A remote thread can carry energy across it. | A stone screen or a garden wall |
+| Fixed line or hollow box | Each edge blocks waves from either side. You can start a pulse inside a box. | A stone screen or a garden wall |
+| Glass divider or hollow glass box | The blue outline becomes translucent on the first hit and fades away as it blocks the second. Hitting several sides with one pulse counts once. A third wave can pass through. | A frozen sheet of water |
 
 Gold marks a resonator, turquoise marks a pearl, and red marks a broken shell. The white aiming preview shows where a player's drop will reach. Hovering highlights one step of the chain. The fine lines show which objects a wave can reach. The dashed thread connects a remote inlet to its outlet.
 
 Each emitter can fire once per drop, keeping loops finite. Two waves reaching an ordinary pearl flip it twice, even if they arrive together. A charged diamond can receive both hits during one chain. Undo restores the state before the drop, including charges and broken shells.
 
-Puzzles 1–10 use the same reach for the initial wave and its echoes. From puzzle 11, the initial radius shrinks from 144 to 86 board units while echoes retain their original reach. This gives the player finer control in dense arrangements.
+Puzzles 1–10 use the same reach for the initial wave and its echoes. Puzzles 11–40 shrink the initial radius from 144 to 86 board units while echoes retain their original reach. In Chapter V, the player’s radius grows to 210. The chapter uses only pearls, shells and barriers, so every shadow comes from the player’s own pulse.
 
 ## Two kinds of progression
 
@@ -83,9 +84,11 @@ Each chapter uses ten boards to teach one idea. Start with a clear response, rep
 | [II · Fragile pearls, 11–20](./resonance.html#11) | The segmented pearl must receive exactly one hit. On 12 and 13 one pearl changes its starting state. On 15 and 16 the same shell sits between two resonators. | Does the player start protecting the shell from both their own drop and later echoes? |
 | [III · Charged resonators, 21–30](./resonance.html#21) | The split diamond counts arrivals. On 21–23 there are two drops. On 24–26 the same two hits must come from a single drop and its echoes. | Does the player recognize a half-filled diamond and predict which wave will fill it? |
 | [IV · Remote resonators, 31–40](./resonance.html#31) | A wave starts at the far end of a thread. Practice each end separately before adding a charged diamond. | Can the player trace one remote effect before trying the two-link finale? |
-| [V · Walls, 41–50](./resonance.html#41) | A wave casts a shadow. The same pair of pearls takes two drops on 41 and one on 42. Later, barriers protect fragile shells and a thread crosses a wall. | Can the player use the shadow deliberately and predict which echoes get through a gap? |
+| [V · Walls, 41–50](./resonance.html#41) | Explore shadows with one pulse on 41–43. Shelter lit pearls on 44. On 45, watch a blue divider fade over two hits and use the opening on the third pulse. Cover the perimeter of a hollow box on 46, then repeat the glass lesson across three lanes on 47. Overlap waves around parallel walls on 48 and through a gap on 49. On 50, use the hollow glass box to protect the surrounding shells until the last pulse. | Can the player predict the shape of the pulse and use both sides of the glass before it fades? |
 
 **Difficulty target.** In the earlier 30-board playtest, a large board with independent groups was easier to understand than smaller boards with several long-range interactions. The former puzzle 25 is now puzzle 40, the only two-link board. Use it as the upper difficulty reference for now. Give players simpler discoveries again at the start of each chapter.
+
+**Wall test.** For puzzles 41–44, 46 and 48–49, remove each wall segment or hollow box in turn and leave the drop budget unchanged. For 45 and 47, keep the fixed lanes in place and test the glass divider both absent and permanent. Run the same test on the glass box on 50. If a solution still exists, revise the layout. Also check with all barriers removed. On 45, removing both lines permits other solutions. The fixed partition isolates the final pair for the introductory exercise. The player should be able to use a shadow to achieve something that careful aiming alone cannot reproduce.
 
 A solved board alone tells us little about understanding. Watch whether players can predict an outcome on the next variation. If they rely on repeated guesses, try a simpler pair of layouts that isolates the confusing interaction.
 

@@ -265,13 +265,14 @@ function Spores({ brightness }) {
   );
 }
 
-// Give each secret a different half of the sky so their click targets stay apart.
-function SecretSpore({ game = false, onClick }) {
+// Keep the three drifting targets in separate bands of the sky.
+function SecretSpore({ kind, label, onClick }) {
+  const start = { guide: 12, resonance: 44, game: 76 }[kind];
   function drift() {
     return {
-      left: (game ? 62 : 12) + Math.random() * 26 + '%',
+      left: start + Math.random() * 12 + '%',
       top: 28 + Math.random() * 57 + '%',
-      '--drift-x': (Math.random() - .5) * 12 + 'vw',
+      '--drift-x': (Math.random() - .5) * 8 + 'vw',
       '--drift-y': -8 - Math.random() * 9 + 'vh',
       '--size': 8 + Math.random() * 5 + 'px',
     };
@@ -279,8 +280,8 @@ function SecretSpore({ game = false, onClick }) {
   const [position, setPosition] = useState(drift);
   return (
     <button
-      className={game ? 'secret-spore game-spore' : 'secret-spore guide-spore'}
-      aria-label={game ? 'Play disc golf' : 'Disc flight guide'}
+      className={`secret-spore ${kind}-spore`}
+      aria-label={label}
       onClick={onClick}
       style={position}
       onAnimationIteration={(e) => {
@@ -290,7 +291,13 @@ function SecretSpore({ game = false, onClick }) {
       <span className="secret-seed"><span className="spore-glow" /></span>
       <svg viewBox="0 0 44 44" aria-hidden="true" fill="none" stroke="currentColor"
         strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8">
-        {game ? (
+        {kind === 'resonance' ? (
+          <>
+            <circle cx="22" cy="22" r="17" />
+            <circle cx="22" cy="22" r="11" stroke="#69e8d2" />
+            <circle cx="22" cy="22" r="4" fill="currentColor" />
+          </>
+        ) : kind === 'game' ? (
           <>
             <path d="M17 9h22v3H17zM28 12v25m-6 0h12M17 24h22l-3 6H20z" />
             <path strokeWidth="1.25" d="M19 12l5 12m-1-12 3 12m11-12-5 12m1-12-3 12M22 27h12" />
@@ -312,6 +319,7 @@ function SecretSpore({ game = false, onClick }) {
 const Editor = process.env.NODE_ENV === 'development' ? lazy(() => import('./CourseEditor')) : null;
 const GUIDE_HASH = '#flight';
 const GAME_HASH = '#discgolf';
+const RESONANCE_HASH = '#resonance';
 
 function App() {
   const path = window.location.pathname.replace(/(?:\/index\.html|\/)$/, '');
@@ -355,7 +363,7 @@ function Ginkgo() {
   const [debugTimeIdx, setDebugTimeIdx] = useState(4);
   const [overrideTime, setOverrideTime] = useState(null);
   const [hash, setHash] = useState(() => window.location.hash);
-  const overlayOpen = hash === GUIDE_HASH || hash === GAME_HASH;
+  const overlayOpen = hash === GUIDE_HASH || hash === GAME_HASH || hash === RESONANCE_HASH;
 
   useEffect(() => {
     const onHash = () => setHash(window.location.hash);
@@ -457,14 +465,21 @@ function Ginkgo() {
       <Spores brightness={activeTime.brightness} />
       {!overlayOpen && (
         <>
-          <SecretSpore onClick={() => openOverlay(GUIDE_HASH)} />
-          <SecretSpore game onClick={() => openOverlay(GAME_HASH)} />
+          <SecretSpore kind="guide" label="Disc flight guide" onClick={() => openOverlay(GUIDE_HASH)} />
+          <SecretSpore kind="resonance" label="Play Resonance" onClick={() => openOverlay(RESONANCE_HASH)} />
+          <SecretSpore kind="game" label="Play disc golf" onClick={() => openOverlay(GAME_HASH)} />
         </>
       )}
       <Suspense fallback={null}>
         {hash === GUIDE_HASH && <FlightGuide onClose={closeOverlay} />}
         {hash === GAME_HASH && <DiscGolfGame special onClose={closeOverlay} />}
       </Suspense>
+      {hash === RESONANCE_HASH && (
+        <div className="resonance-overlay">
+          <button type="button" onClick={closeOverlay} aria-label="Close Resonance">← Ginkgo</button>
+          <iframe title="Resonance" src="/ginko/resonance.html" />
+        </div>
+      )}
       {debugMode && (
         <div className="debug-hud">
           <div>Press D to exit debug</div>

@@ -15,6 +15,8 @@
   "scripts": {
     "predeploy": "npm run build",
     "deploy": "gh-pages -d build",
+    "prestart": "node tools/resonance.cjs",
+    "prebuild": "node tools/resonance.cjs",
     "start": "react-scripts start",
     "build": "react-scripts build",
     "postbuild": "node tools/pages.cjs",

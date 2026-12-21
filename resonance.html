@@ -2,6 +2,7 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
 <title>Resonance</title>
 <style>
 *{box-sizing:border-box}
@@ -25,6 +26,14 @@ canvas{display:block;width:100%;aspect-ratio:800/520;touch-action:none;cursor:cr
 #action{position:absolute;bottom:5%;left:50%;transform:translateX(-50%);border:1px solid #ecce9a91;color:#ffe0b0;background:#11282c;width:auto;padding:0 24px;border-radius:25px;letter-spacing:.06em;white-space:nowrap}
 #action:hover{background:#294044}
 [hidden]{display:none}
+/* local-only */
+#solution{width:auto;height:34px;border-radius:10px;border:1px solid #486061;font-size:13px;padding:0 11px;white-space:nowrap}
+#solution[aria-pressed=true]{color:#ffdea2;border-color:#dfba7b}
+@container (max-width:540px){
+ header:has(#solution){flex-wrap:wrap;height:auto;gap:6px;padding-block:6px}
+ .tools:has(#solution){width:100%;justify-content:space-between;flex-wrap:wrap}
+}
+/* end-local */
 #reset{display:flex;gap:7px;width:auto;padding:0 8px;border-radius:9px;font-size:13px}
 #reset kbd{font:600 12px system-ui;color:#ffe0ad;border:1px solid #826f51;border-radius:5px;padding:2px 6px}
 #count{letter-spacing:.14em;font-size:13px;color:#efd4a6;font-variant-numeric:tabular-nums}
@@ -140,19 +149,23 @@ const boards=[
  {drops:2,pearls:[[120,260],[655,145],[655,375]],shell:[[430,155],[430,365]],charge:[[580,260]],links:[[240,260,460,260]]},
  {drops:3,pearls:[[85,260],[215,140],[215,380,1],[490,135,1],[600,135],[705,175],[705,345],[600,385,1]],shell:[[490,385]],charge:[[600,260]],echo:[[215,260]],links:[[335,260,490,260]]},
  {drops:2,pearls:[[100,260],[300,140],[500,380],[700,260]],shell:[[420,140],[380,380]],echo:[[220,260],[580,260]],links:[[325,260,525,290,405,385],[475,260,275,230,395,135]]},
- // 41–43. A wall stops a wave. Aim past an endpoint, then use the shadow.
- {drops:2,pearls:[[350,260],[450,260]],walls:[[400,120,400,400]]},
- {pearls:[[350,260],[450,260]],walls:[[400,260,400,400]]},
- {pearls:[[360,200],[360,320],[405,260,1]],walls:[[382,160,382,360]]},
- // 44–46. Echoes obey the same rule. A gap can pass a wave. Shield a shell.
- {pearls:[[220,260],[340,140],[340,380],[460,260,1]],echo:[[340,260]],walls:[[400,155,400,365]]},
- {pearls:[[215,260],[465,260],[445,175,1],[445,345,1]],echo:[[335,260]],walls:[[395,110,395,235],[395,285,395,410]]},
- {drops:2,pearls:[[165,260],[285,135],[515,385],[635,260]],shell:[[400,260]],echo:[[285,260],[515,260]],walls:[[460,175,460,345]]},
- // 47–50. Use a gap yourself, charge around a corner, and send energy through a link.
- {pearls:[[350,260],[445,260],[425,205,1],[425,315,1]],walls:[[400,115,400,248],[400,272,400,405]]},
- {drops:2,pearls:[[150,260,1],[275,135],[400,390],[525,260,1],[400,135]],shell:[[275,385]],echo:[[275,260]],charge:[[400,260]],walls:[[465,165,465,355]]},
- {drops:2,pearls:[[160,260],[280,130],[280,390,1],[640,260],[520,140],[520,380],[415,260,1]],links:[[280,260,520,260]],walls:[[465,100,465,420]]},
- {drops:3,pearls:[[110,260],[230,135,1],[230,385],[615,140],[735,260],[735,380],[615,380]],shell:[[495,330]],echo:[[230,260]],charge:[[615,260]],links:[[350,260,495,260]],walls:[[415,100,415,420],[550,280,550,420]]}
+ // 41–43. Hide the middle of a row, shelter a pearl in a box, then aim through a slot.
+ {pearls:[[270,260],[400,260,1],[530,260]],walls:[[363,195,437,195]]},
+ {pearls:[[260,215],[400,215,1],[540,215],[400,390]],boxes:[[345,160,455,270]]},
+ {pearls:[[255,125],[255,395],[490,260],[435,185,1],[435,335,1]],walls:[[390,115,390,230],[390,290,390,405]]},
+ // 44–45. Shield lit pearls, then let two pulses open the glass.
+ {drops:2,pearls:[[150,135],[150,260,1],[150,385],[650,135],[650,260,1],[650,385]],walls:[[192,230,192,290],[608,230,608,290]],shell:[[330,260]]},
+ {drops:3,pearls:[[35,235],[175,285,1],[315,235],[455,285,1],[595,235],[715,140],[715,380]],walls:[[630,0,630,520]],glass:[0,260,800,260]},
+ // 46. Cover a perimeter in three pulses.
+ {drops:3,pearls:[[290,155,1],[290,365,1],[510,155,1],[510,365,1],[220,85],[220,435],[580,85],[580,435],[210,260],[590,260],[400,75],[400,445]],boxes:[[255,120,545,400]]},
+ // 47. Open the glass divider from the outer lanes.
+ {drops:3,pearls:[[35,235],[185,285,1],[400,75],[400,445],[765,235],[615,285,1],[315,310,1],[485,310,1],[335,235],[465,235]],walls:[[360,45,360,475],[440,45,440,475]],glass:[0,260,800,260]},
+ // 48. Reach around parallel walls.
+ {drops:2,pearls:[[290,135],[400,135,1],[510,135],[290,260],[400,260,1],[510,260,1],[290,385,1],[400,385],[510,385,1]],walls:[[340,175,340,345],[460,175,460,345]]},
+ // 49. Overlap through a gap.
+ {drops:2,pearls:[[310,205,1],[310,315],[490,205],[490,315,1],[240,135],[240,385,1],[560,135,1],[560,385],[230,260],[570,260],[400,125],[400,395]],walls:[[260,260,355,260],[445,260,540,260]]},
+ // 50. Open a hollow glass box from within.
+ {drops:3,pearls:[[300,160,1],[300,360],[500,160],[500,360,1],[230,90,1],[230,430,1],[570,90,1],[570,430,1]],shell:[[220,260],[580,260],[400,80],[400,440]],glassBox:[260,120,540,400]}
 ];
 const $=id=>document.getElementById(id);
 const canvas=document.querySelector('canvas'), c=canvas.getContext('2d');
@@ -163,6 +176,33 @@ let guides=[];
 const palette={emit:'#ffcc77',base:'#403422',pearl:'#69e8d2',light:'#95ffdf'};
 const chapterNames=['Resonators','Fragile pearls','Charged resonators','Remote resonators','Walls'];
 const chapterSize=10;
+/* local-only */
+// Local playtesting only. Each pair is a drop in board coordinates.
+const localPlay=location.protocol==='file:'||['localhost','127.0.0.1','[::1]'].includes(location.hostname);
+const solutions=localPlay?[
+   [[400,260]],[[475,205]],[[315,235]],[[450,260]],[[310,330]],
+   [[400,345]],[[185,205],[615,315]],[[145,260],[510,260]],[[345,325],[615,260]],[[255,370],[480,210]],
+   [[400,260]],[[400,315]],[[460,285]],[[400,195]],[[280,305],[660,255]],
+   [[140,255],[515,215]],[[175,260],[620,260]],[[170,260],[500,260]],[[75,255],[350,245],[640,260]],[[175,260],[400,120],[625,260]],
+   [[400,295],[400,295]],[[400,260],[465,260]],[[335,250],[465,250]],[[330,260]],[[400,200]],
+   [[335,260]],[[340,260],[550,240]],[[310,260],[530,240]],[[400,225],[270,200]],[[65,260],[275,260],[585,320]],
+   [[205,260]],[[215,260]],[[575,260]],[[215,155],[215,355]],[[225,305]],
+   [[215,200],[695,260]],[[225,255],[415,155],[660,320]],[[180,260],[560,260]],[[215,320],[460,125],[600,320]],[[360,400],[445,200]],
+   [[400,135]],[[400,335]],[[315,260]],[[565,255],[255,260]],[[85,160],[455,175],[715,260]],
+   [[200,260],[480,65],[570,430]],[[185,195],[615,195],[400,260]],[[340,102],[400,260]],[[322,224],[478,296]],[[325,185],[475,335],[400,260]]
+]:null;
+let showingSolution=false;
+if(localPlay){
+ const button=document.createElement('button');
+ button.id='solution';
+ button.onclick=()=>{
+   showingSolution=!showingSolution;
+   if(showingSolution&&historyStack.length)loadBoard(index,true);
+   else update();
+ };
+ document.querySelector('.tools').prepend(button);
+}
+/* end-local */
 function note(midi,duration=.8){
  if(!sound || !window.AudioContext)return;
  audio??=new AudioContext();
@@ -175,6 +215,13 @@ function note(midi,duration=.8){
  o.connect(g).connect(audio.destination);o.start();o.stop(t+duration);
 }
 function update(){
+/* local-only */
+ if(localPlay){
+   $('solution').setAttribute('aria-pressed',showingSolution);
+   $('solution').textContent=showingSolution?'Hide solution':'Show solution';
+   $('solution').title='Show numbered aim points from the start of this puzzle';
+ }
+/* end-local */
  $('count').textContent=String(index+1).padStart(2,'0')+' / '+boards.length;
  $('prev').disabled=index===0;
  $('next').disabled=index===boards.length-1;
@@ -196,9 +243,12 @@ function update(){
  $('action').textContent=won?(index===boards.length-1?'Play again ↻':nextLabel):'Retry  ↻';
  $('status').textContent='Puzzle '+(index+1)+'. '+(won?'Solved':broken?'Shell broken':available+' pulses left');
 }
-function loadBoard(i){
+function loadBoard(i,show=false){
+/* local-only */ showingSolution=show; /* end-local */
  index=i; board=boards[i];aim=null;
- radius=i<10?echoRadius:86;
+ radius=i<10?echoRadius:i<40?86:210;
+ board={...board,damage:0};
+ setWalls();
  history.replaceState(null,'','#'+(i+1));
  historyStack=[];available=board.drops||1;
  pearls=board.pearls.map(([x,y,on])=>({x,y,on:!!on}));
@@ -216,7 +266,24 @@ function loadBoard(i){
  });
  clearMotion();
 }
+function boxEdges([x,y,u,v]){
+ return [[x,y,u,y],[u,y,u,v],[x,v,u,v],[x,y,x,v]];
+}
+function setWalls(){
+ const {walls=[],boxes=[],glass,glassBox}=boards[index];
+ board.fixed=[...walls,...boxes.flatMap(boxEdges)];
+ board.fragile=glassBox?boxEdges(glassBox):glass?[glass]:[];
+ board.edges=board.damage<2?[...board.fixed,...board.fragile]:board.fixed;
+}
+function glassDistance(source){
+ // A single wave can touch several sides, but the whole box takes one hit.
+ return Math.min(...board.fragile.map(([x,y,u,v])=>Math.hypot(
+   Math.max(x-source.x,source.x-u,0),Math.max(y-source.y,source.y-v,0)
+ )));
+}
 function clearMotion(){
+ board.hitAt=-Infinity;
+ board.fadeTime=420;
  events=[];rings=[];busy=won=broken=false;
  for(const p of [...pearls,...echoes])p.flash=-Infinity;
  update();
@@ -224,12 +291,18 @@ function clearMotion(){
 function undo(){
  if(!historyStack.length)return;
  const state=historyStack.pop();
+ board.damage=state.damage;setWalls();
  pearls.forEach((p,i)=>{p.on=state.lights[i];p.cracked=false});
  echoes.forEach((p,i)=>p.stored=state.charges[i]);
  available++;clearMotion();
 }
 function emit(source,start,reach=echoRadius){
- rings.push({source,x:source.x,y:source.y,start,reach});
+ const ring={source,x:source.x,y:source.y,start,reach};
+ rings.push(ring);
+ if(board.fragile.length&&board.damage<2){
+   const distance=glassDistance(source);
+   if(distance<=reach)ring.impact=start+distance*travel;
+ }
  for(const p of targets(source,reach)){
    const d=Math.hypot(source.x-p.x,source.y-p.y);
    events.push({p,time:start+d*travel});
@@ -238,7 +311,13 @@ function emit(source,start,reach=echoRadius){
 }
 function drop(point){
  if(busy||won||broken||!available||onWall(point))return;
- historyStack.push({lights:pearls.map(p=>p.on),charges:echoes.map(p=>p.stored)});
+/* local-only */
+ if(showingSolution){
+   const [x,y]=solutions[index][historyStack.length];
+   if(point.x!==x||point.y!==y)showingSolution=false;
+ }
+/* end-local */
+ historyStack.push({damage:board.damage,lights:pearls.map(p=>p.on),charges:echoes.map(p=>p.stored)});
  available--;busy=true;
  echoes.forEach(p=>p.fired=false);
  note(48);emit(point,performance.now(),radius);update();
@@ -262,10 +341,23 @@ function tick(now){
    }
    p.flash=time;
  }
+ // Keep the second wave clipped until it has passed. Only the next drop crosses.
+ for(const ring of rings){
+   if(ring.impact!==undefined&&now>=ring.impact){
+     board.hitAt=ring.impact;
+     board.fadeTime=Math.min(420,ring.start+ring.reach*travel+fade-ring.impact);
+     ring.impact=undefined;
+     board.damage++;
+     note(board.damage===1?83:90,.45);
+   }
+ }
  rings=rings.filter(r=>now-r.start<r.reach*travel+fade);
  if(busy&&!rings.length){
+   if(board.damage===2)setWalls();
    busy=false;won=!broken&&pearls.every(p=>p.on);
-   if(won){solved.add(index);note(60,1.6);note(79,1.6)}
+   if(won){
+/* local-only */     showingSolution=false; /* end-local */
+     solved.add(index);note(60,1.6);note(79,1.6)}
    update();
  }
 }
@@ -314,7 +406,7 @@ function halo(x,y,r,color){
 // These guides show one hop. The simulation still propagates circular waves.
 // Axis-aligned walls cast straight shadows. A point on the wall is not a valid drop.
 function blocked(a,b){
- return board.walls?.some(([x,y,u,v])=>{
+ return board.edges?.some(([x,y,u,v])=>{
    const vertical=x===u;
    const delta=vertical?b.x-a.x:b.y-a.y;
    if(!delta)return false;
@@ -325,7 +417,7 @@ function blocked(a,b){
  });
 }
 function onWall({x,y}){
- return board.walls?.some(([a,b,u,v])=>x>=a-5&&x<=u+5&&y>=b-5&&y<=v+5);
+ return board.edges.some(([a,b,u,v])=>x>=a-5&&x<=u+5&&y>=b-5&&y<=v+5);
 }
 function targets(source,reach){
  return [...pearls,...echoes].filter(p=>p!==source&&Math.hypot(source.x-p.x,source.y-p.y)<=reach&&!blocked(source,p));
@@ -461,7 +553,7 @@ function drawDiamond({x,y,flash,charge,stored},now,breath){
  if(lit)circle(x,y,22+breath*3,color,2);
 }
 function drawPearl({x,y,on,flash,shell,cracked},now){
- const f=Math.max(0,1-(now-flash)/480);
+ const f=Math.max(0,1-Math.max(0,now-flash)/480);
  const lit=palette.light;
  const idle=palette.pearl;
  const edge=cracked?'#ff786b':on?lit:idle;
@@ -494,30 +586,109 @@ function drawNode(p,render,dim){
  render();
  c.restore();
 }
-function clipWave({x,y}){
- for(const [a,b,u,v] of board.walls||[]){
-   if(a===u?x===a:y===b)continue;
-   // Project the two endpoints beyond the field, subtracting this shadow from the clip.
-   c.beginPath();c.rect(0,topY,800,height);
-   c.moveTo(a,b);c.lineTo(u,v);
-   c.lineTo(x+(u-x)*2000,y+(v-y)*2000);
-   c.lineTo(x+(a-x)*2000,y+(b-y)*2000);
-   c.closePath();c.clip('evenodd');
+// The same two rays bound the preview shadow and the moving wave.
+function wallShadow({x,y},[a,b,u,v]){
+ if(a===u?x===a:y===b)return null;
+ const path=new Path2D();
+ path.moveTo(a,b);path.lineTo(u,v);
+ path.lineTo(x+(u-x)*2000,y+(v-y)*2000);
+ path.lineTo(x+(a-x)*2000,y+(b-y)*2000);
+ path.closePath();
+ return path;
+}
+function clipWave(source){
+ for(const wall of board.edges){
+   const shadow=wallShadow(source,wall);
+   if(!shadow)continue;
+   shadow.rect(0,topY,800,height);
+   c.clip(shadow,'evenodd');
  }
 }
-function drawWalls(){
+function drawShadowPreview(source){
+ // Paint the shadow once, then restore the reachable part. Overlapping
+ // shadows from different edges of a box should have a single shade.
  c.save();
- c.strokeStyle='#b6ceca';c.lineWidth=4;c.lineCap='butt';
+ circle(source.x,source.y,radius,'#010d17a8');c.clip();
+ clipWave(source);
+ c.drawImage(backdrop,0,topY,800,height);
+ c.restore();
+ circle(source.x,source.y,radius,'#e5f8ff40',1);
+}
+function glassOpacity(now){
+ if(!board.damage)return 1;
+ const t=Math.min(1,Math.max(0,(now-board.hitAt)/board.fadeTime));
+ const progress=t*t*(3-2*t);
+ return board.damage===1?1-.5*progress:.5*(1-progress);
+}
+function wallPath(edges){
  c.beginPath();
- for(const [x,y,u,v] of board.walls){
+ for(const [x,y,u,v] of edges){
    c.moveTo(x,y);c.lineTo(u,v);
  }
+}
+function drawWalls(now){
+ c.save();
+ c.lineWidth=4;c.lineCap='square';
+ c.strokeStyle='#e5d5b9';
+ wallPath(board.fixed);c.stroke();
+ if(board.fragile.length){
+   c.globalAlpha=glassOpacity(now);
+   c.strokeStyle='#86d5ff';
+   wallPath(board.fragile);c.stroke();
+ }
+ c.restore();
+}
+// Inside the wave clip, only the face that receives the pulse can light up.
+// A fading band follows the intersections of the wavefront and the wall.
+function lightWalls({x,y},reach,age){
+ if(!board.fixed.length)return;
+ const preview=age===undefined;
+ const front=preview?reach:Math.min(reach,age/travel);
+ const tail=preview?0:Math.max(0,(age-fade)/travel);
+ if(front<=tail)return;
+ c.save();
+ c.beginPath();c.arc(x,y,front,0,Math.PI*2);
+ if(tail){c.moveTo(x+tail,y);c.arc(x,y,tail,0,Math.PI*2)}
+ c.clip('evenodd');
+ const light=c.createRadialGradient(x,y,tail,x,y,front);
+ if(preview){
+   light.addColorStop(0,'#fffbe5');light.addColorStop(1,'#fff6d3cc');
+ }else{
+   light.addColorStop(0,'#ffe1a100');
+   light.addColorStop(1,'#fffbee');
+ }
+ wallPath(board.fixed);
+ c.strokeStyle=light;c.lineWidth=preview?7:10;
+ c.shadowColor=preview?'#ffda80':'#ffb849';
+ c.shadowBlur=(preview?9:16)*c.getTransform().a;
  c.stroke();c.restore();
 }
+/* local-only */
+function drawSolution(){
+ c.save();
+ const size=Math.max(12,9*800/canvas.clientWidth);
+ c.textAlign='center';c.textBaseline='middle';
+ c.font='bold '+size+'px system-ui';
+ const path=solutions[index];
+ // Draw in reverse so repeated drops at the same spot show the next number.
+ for(let i=path.length-1;i>=historyStack.length;i--){
+   const [x,y]=path[i];
+   const next=i===historyStack.length;
+   circle(x,y,size+3,'#071419');
+   circle(x,y,size,next?'#ffe0a4':'#173338');
+   circle(x,y,size,next?'#fff4d9':'#f7d293',1.5);
+   c.fillStyle=next?'#112428':'#ffe0a4';
+   c.fillText(i+1,x,y);
+ }
+ c.restore();
+}
+/* end-local */
 function draw(now){
  tick(now);
  c.drawImage(backdrop,0,topY,800,height);
- if(board.walls)drawWalls();
+ const preview=aim&&!busy&&!won&&!broken&&available&&!onWall(aim);
+ if(board.edges.length&&preview)drawShadowPreview(aim);
+ if(board.edges.length)drawWalls(now);
  const breath=(1+Math.sin(now*.003))/2;
  const focus=aim&&!busy?focusAt(aim):null;
  const related=drawConnections(focus,now);
@@ -529,12 +700,13 @@ function draw(now){
  if(focus){
    circle(focus.x,focus.y,21,'#e5fff4',1.4);
  }
- if(aim&&!busy&&!won&&!broken&&available&&!onWall(aim)){
+ if(preview){
    const {x,y}=aim;
    c.save();clipWave(aim);
    const ink='#ffffff';
-   circle(x,y,radius,ink+'08');
+   circle(x,y,radius,ink+(board.edges.length?'14':'08'));
    c.setLineDash([2,6]);circle(x,y,radius,ink+'b0',1.4);c.setLineDash([]);
+   lightWalls(aim,radius);
    c.restore();
    for(const p of targets(aim,radius)){
      if(p!==focus)circle(p.x,p.y,19,ink+'bc',1.5);
@@ -548,15 +720,24 @@ function draw(now){
    c.save();clipWave(source);
    c.globalAlpha=Math.min(1,(reach*travel+fade-age)/fade);
    circle(x,y,r,color+'10');circle(x,y,r,color,1.5);
+   lightWalls(source,reach,age);
    circle(x,y,4,color);c.restore();
  }
  for(const p of echoes)drawNode(p,()=>drawDiamond(p,now,breath),dim(p));
  for(const p of pearls)drawNode(p,()=>drawPearl(p,now),dim(p));
+/* local-only */ if(showingSolution&&!won&&!broken)drawSolution(); /* end-local */
  requestAnimationFrame(draw);
 }
 function position(e){
  const box=canvas.getBoundingClientRect();
- return {x:(e.clientX-box.left)*800/box.width,y:topY+(e.clientY-box.top)*height/box.height};
+ const point={x:(e.clientX-box.left)*800/box.width,y:topY+(e.clientY-box.top)*height/box.height};
+/* local-only */
+ if(showingSolution&&available){
+   const [x,y]=solutions[index][historyStack.length];
+   if(Math.hypot(point.x-x,point.y-y)<=Math.max(16,14*800/box.width))return {x,y};
+ }
+/* end-local */
+ return point;
 }
 canvas.onpointermove=e=>{
  aim=position(e);

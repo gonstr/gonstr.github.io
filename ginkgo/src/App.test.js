@@ -235,3 +235,23 @@ test('Kevin uses the standard solo guide without a setup selector or use limit',
     expect(guide).toHaveAttribute('aria-pressed', 'false');
   }
 });
+
+test('Resonance opens only from its own Ginkgo spore', async () => {
+  await visit('/#resonance');
+  expect(host.querySelector('.resonance-spore, iframe')).toBeNull();
+  await visit('/ginko/');
+  expect(host.querySelectorAll('.secret-spore')).toHaveLength(3);
+  expect(host.querySelector('iframe')).toBeNull();
+  act(() => host.querySelector('[aria-label="Play Resonance"]').click());
+  expect(window.location.hash).toBe('#resonance');
+  expect(host.querySelector('iframe')).toHaveAttribute('src', '/ginko/resonance.html');
+  expect(host.querySelector('.secret-spore')).toBeNull();
+});
+
+test('a direct Resonance link closes onto the leaf', async () => {
+  await visit('/ginko/#resonance');
+  act(() => host.querySelector('[aria-label="Close Resonance"]').click());
+  expect(window.location.pathname).toBe('/ginko/');
+  expect(window.location.hash).toBe('');
+  expect(host.querySelector('.resonance-spore')).toBeTruthy();
+});
