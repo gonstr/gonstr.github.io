@@ -1,0 +1,728 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Resonance</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#071419;color:#e4ece6;font:15px system-ui;display:grid;place-items:center;min-height:100svh}
+main{container-type:inline-size;width:min(96vw,1050px,calc((100svh - 168px)*1.54));min-width:min(96vw,550px);padding:12px 0}
+header,footer,nav{display:flex;align-items:center}
+header,footer{justify-content:space-between;padding:0 8px;height:68px}
+h1{font:normal clamp(24px,4vw,34px) Georgia,serif;letter-spacing:.035em;margin:0;display:flex;align-items:center;gap:12px}
+svg{width:21px;height:21px;stroke:currentColor;fill:none;stroke-linejoin:round;stroke-linecap:round;stroke-width:1.5}
+h1 svg{width:34px;height:34px;color:#edc583;stroke-width:1}
+button{font:inherit;background:none;color:#afc9c9;border:none;border-radius:50%;cursor:pointer;display:grid;place-items:center;width:42px;height:42px;transition:background .2s}
+.tools{display:flex;align-items:center;gap:5px}
+button:disabled{opacity:.25;cursor:default}
+button:enabled:hover{background:#ffffff0e;color:white}
+button:focus-visible,canvas:focus-visible{outline:2px solid #f3ce92}
+#field{position:relative;border-radius:20px;overflow:hidden;box-shadow:0 0 0 1px #79b7b633,0 18px 65px #0003;background:#0b272e}
+canvas{display:block;width:100%;aspect-ratio:800/520;touch-action:none;cursor:crosshair}
+#drops{position:absolute;top:5%;width:100%;display:flex;justify-content:center;gap:10px;pointer-events:none}
+#drops i{width:12px;height:12px;background:#ffe0ad;border-radius:50%;box-shadow:0 0 13px #ffda90aa;border:1px solid #edcc98}
+#drops i.used{background:transparent;box-shadow:none}
+#action{position:absolute;bottom:5%;left:50%;transform:translateX(-50%);border:1px solid #ecce9a91;color:#ffe0b0;background:#11282c;width:auto;padding:0 24px;border-radius:25px;letter-spacing:.06em;white-space:nowrap}
+#action:hover{background:#294044}
+[hidden]{display:none}
+
+#reset{display:flex;gap:7px;width:auto;padding:0 8px;border-radius:9px;font-size:13px}
+#reset kbd{font:600 12px system-ui;color:#ffe0ad;border:1px solid #826f51;border-radius:5px;padding:2px 6px}
+#count{letter-spacing:.14em;font-size:13px;color:#efd4a6;font-variant-numeric:tabular-nums}
+#steps{width:min(100%,340px);justify-self:center;justify-content:space-around}
+#steps button{width:10%;height:40px;padding:0}
+footer{display:grid;grid-template-columns:1fr minmax(240px,340px) 1fr;gap:10px;padding:0}
+#paging{justify-self:end;white-space:nowrap}
+#chapters button{font:15px Georgia,serif;width:36px;height:36px;color:#91abad}
+#chapters [aria-current]{background:#ffe0ad12;color:#ffe0ad}
+#chapters .done{color:#86e8cf}
+#steps button::before{content:'';border:1px solid #587578;border-radius:50%;width:6px;height:6px}
+#steps .done::before{background:#86e8cf;border-color:#86e8cf}
+#steps [aria-current]::before{border-color:#ffda99;box-shadow:0 0 0 4px #071419,0 0 0 5px #eaca8e}
+#status{position:absolute;clip-path:inset(100%);width:1px;height:1px;overflow:hidden}
+@container (max-width:720px){
+ footer{grid-template-columns:auto auto;gap:0;height:auto;padding-top:6px}
+ #steps{grid-row:2;grid-column:1/-1}
+ #chapters button{width:clamp(28px,10cqw,40px)}
+ #paging button{width:clamp(30px,10cqw,42px)}
+}
+@container (max-width:370px){
+ header{padding:0}
+ h1{font-size:21px;gap:6px}
+ h1 svg{width:25px}
+ #reset{padding:0 4px;font-size:12px}
+ #count{letter-spacing:.03em}
+}
+@container (max-width:290px){
+ header,footer{display:flex;justify-content:center;flex-wrap:wrap;height:auto}
+ h1{width:100%;justify-content:center}
+ #steps{order:3}
+}
+@media(max-width:600px){
+ canvas{aspect-ratio:800/850}
+}
+</style>
+<main>
+<header>
+<h1><svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="14"/><circle cx="16" cy="16" r="9"/><circle cx="16" cy="16" r="3" fill="currentColor"/></svg>Resonance</h1>
+<div class="tools">
+<button id="reset" aria-keyshortcuts="R"><kbd>R</kbd> to restart</button>
+<button id="sound" title="Toggle sound" aria-label="Sound" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3z"/><path id="waves" d="M16 8q4 4 0 8M19 5q7 7 0 14"/></svg></button>
+</div>
+</header>
+<div id="field">
+<canvas tabindex="0" aria-label="Pulse field. Aim with the arrow keys and press space to release."></canvas>
+<div id="drops"></div>
+<button id="action" hidden></button>
+</div>
+<footer>
+<nav id="chapters" aria-label="Chapters"></nav>
+<nav id="steps" aria-label="Puzzles in this chapter"></nav>
+<nav id="paging" aria-label="Previous and next puzzle">
+<button id="prev" aria-label="Previous puzzle"><svg viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></svg></button>
+<span id="count"></span>
+<button id="next" aria-label="Next puzzle"><svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></button>
+</nav>
+</footer>
+<div id="status" aria-live="polite"></div>
+</main>
+<script>
+'use strict';
+const echoRadius=144, travel=3.6, fade=210;
+// Pearls toggle on every arrival. Each diamond responds once per drop.
+const boards=[
+ {pearls:[[400,260]]},
+ {pearls:[[357,205],[593,205]]},
+ {pearls:[[230,140],[430,180],[295,360]]},
+ {pearls:[[210,260],[570,260]],echo:[[330,260]]},
+ {pearls:[[125,260],[495,260],[375,145]],echo:[[245,260],[375,260]]},
+ {pearls:[[280,225],[520,225],[400,105]],echo:[[400,225]]},
+ {drops:2,pearls:[[185,205],[615,315]]},
+ {drops:2,pearls:[[180,260],[400,260],[620,260]]},
+ {drops:2,pearls:[[160,260],[280,140],[400,260,1],[595,190],[595,330]],echo:[[280,260]]},
+ {drops:2,pearls:[[115,260],[400,260],[685,260],[235,140],[565,380]],echo:[[235,260],[565,260]]},
+ // 11–14. A shell lights like a pearl. A second arrival breaks it, even in one drop.
+ {pearls:[[340,260]],shell:[[460,260]]},
+ {pearls:[[280,260],[520,260]],shell:[[400,195]],echo:[[400,260]]},
+ {pearls:[[280,260],[520,260,1]],shell:[[400,195]],echo:[[400,260]]},
+ {pearls:[[400,135,1],[400,385]],shell:[[305,260],[495,260]],echo:[[400,260]]},
+ // 15–16. Two ways to light a shared shell. Only one emitter may fire.
+ {drops:2,pearls:[[165,260],[635,260],[285,135]],shell:[[400,260]],echo:[[285,260],[515,260]]},
+ {drops:2,pearls:[[165,260],[635,260],[515,385]],shell:[[400,260]],echo:[[285,260],[515,260]]},
+ // 17–20. Spare a lit shell on later drops. Mix direct and indirect hits.
+ {drops:2,pearls:[[115,260,1],[300,140],[500,380],[685,260,1]],shell:[[325,300],[475,220]],echo:[[240,260],[560,260]]},
+ {drops:2,pearls:[[215,140],[215,380],[440,260],[560,260]],shell:[[335,260]],echo:[[215,260]]},
+ {drops:3,pearls:[[100,260],[280,130,1],[280,390,1],[520,130],[520,390],[700,260,1]],shell:[[315,260],[485,260]],echo:[[220,260],[580,260]]},
+ {drops:3,pearls:[[115,260,1],[235,135],[235,385],[565,135],[565,385],[685,260,1],[400,145]],shell:[[350,260],[450,260]],echo:[[235,260],[565,260]]},
+ // 21–24. Fill both halves. Repeat with a pearl to spare, then let an echo supply a hit.
+ {drops:2,pearls:[[270,260],[530,260],[400,130]],charge:[[400,260]]},
+ {drops:2,pearls:[[270,260],[530,260,1],[400,130]],shell:[[400,390]],charge:[[400,260]]},
+ {drops:2,pearls:[[270,260,1],[530,260,1],[400,130]],shell:[[305,355],[495,355]],charge:[[400,260]]},
+ {pearls:[[175,260],[510,260],[390,140],[390,380]],echo:[[270,260]],charge:[[390,260]]},
+ // 25–27. Echo plus drop, two echoes, then a charge carried between drops.
+ {pearls:[[265,140],[535,140],[400,395]],shell:[[535,260]],echo:[[400,140]],charge:[[400,260]]},
+ {pearls:[[150,260],[650,260],[400,135]],shell:[[400,385]],echo:[[275,260],[525,260]],charge:[[400,260]]},
+ {drops:2,pearls:[[160,260],[260,140],[400,130],[400,390],[530,260,1]],shell:[[480,365]],echo:[[280,260]],charge:[[400,260]]},
+ // 28–30. Combine charging with the one-hit constraint.
+ {drops:2,pearls:[[130,260],[250,140],[550,380],[670,260]],shell:[[400,145],[400,375]],echo:[[250,260],[550,260]],charge:[[375,260]]},
+ {drops:2,pearls:[[145,260],[270,140,1],[530,380],[655,260]],shell:[[270,380],[530,140]],charge:[[270,260],[530,260]],echo:[[400,260]]},
+ {drops:3,pearls:[[90,260,1],[215,135],[340,380],[460,140],[585,385,1],[710,260]],shell:[[340,140],[460,380]],echo:[[215,260],[585,260]],charge:[[340,260],[460,260]]},
+ // 31–34. The dashed thread carries energy from the diamond to the sun.
+ // Entries hold inlet, outlet and optional control point for the thread.
+ {pearls:[[595,135],[595,385]],links:[[205,260,595,260]]},
+ {pearls:[[165,260],[585,145],[585,375]],links:[[265,260,585,260]]},
+ {pearls:[[635,260],[215,135]],shell:[[215,385]],links:[[515,260,215,260]]},
+ {drops:2,pearls:[[160,155],[160,355],[275,355],[595,145],[705,255]],shell:[[595,365]],links:[[275,155,595,255,470,145]]},
+ // 35–37. Activate the inlet indirectly. Practice avoiding double hits at both ends.
+ {pearls:[[105,260],[225,135],[595,135],[595,385]],echo:[[225,260]],links:[[350,260,595,260]]},
+ {drops:2,pearls:[[95,260],[215,140,1],[215,380],[575,140],[575,380],[695,260,1]],echo:[[215,260]],links:[[340,260,575,260]]},
+ {drops:3,pearls:[[100,260],[220,135],[220,385],[540,140],[660,260,1],[435,195,1],[660,380]],shell:[[540,380],[130,175]],echo:[[220,260]],links:[[345,260,540,260]]},
+ // 38–40. A remote charge, a combined exercise, then the sole two-link puzzle.
+ {drops:2,pearls:[[120,260],[655,145],[655,375]],shell:[[430,155],[430,365]],charge:[[580,260]],links:[[240,260,460,260]]},
+ {drops:3,pearls:[[85,260],[215,140],[215,380,1],[490,135,1],[600,135],[705,175],[705,345],[600,385,1]],shell:[[490,385]],charge:[[600,260]],echo:[[215,260]],links:[[335,260,490,260]]},
+ {drops:2,pearls:[[100,260],[300,140],[500,380],[700,260]],shell:[[420,140],[380,380]],echo:[[220,260],[580,260]],links:[[325,260,525,290,405,385],[475,260,275,230,395,135]]},
+ // 41–43. Hide the middle of a row, shelter a pearl in a box, then aim through a slot.
+ {pearls:[[270,260],[400,260,1],[530,260]],walls:[[363,195,437,195]]},
+ {pearls:[[260,215],[400,215,1],[540,215],[400,390]],boxes:[[345,160,455,270]]},
+ {pearls:[[255,125],[255,395],[490,260],[435,185,1],[435,335,1]],walls:[[390,115,390,230],[390,290,390,405]]},
+ // 44–45. Shield lit pearls, then let two pulses open the glass.
+ {drops:2,pearls:[[150,135],[150,260,1],[150,385],[650,135],[650,260,1],[650,385]],walls:[[192,230,192,290],[608,230,608,290]],shell:[[330,260]]},
+ {drops:3,pearls:[[35,235],[175,285,1],[315,235],[455,285,1],[595,235],[715,140],[715,380]],walls:[[630,0,630,520]],glass:[0,260,800,260]},
+ // 46. Cover a perimeter in three pulses.
+ {drops:3,pearls:[[290,155,1],[290,365,1],[510,155,1],[510,365,1],[220,85],[220,435],[580,85],[580,435],[210,260],[590,260],[400,75],[400,445]],boxes:[[255,120,545,400]]},
+ // 47. Open the glass divider from the outer lanes.
+ {drops:3,pearls:[[35,235],[185,285,1],[400,75],[400,445],[765,235],[615,285,1],[315,310,1],[485,310,1],[335,235],[465,235]],walls:[[360,45,360,475],[440,45,440,475]],glass:[0,260,800,260]},
+ // 48. Reach around parallel walls.
+ {drops:2,pearls:[[290,135],[400,135,1],[510,135],[290,260],[400,260,1],[510,260,1],[290,385,1],[400,385],[510,385,1]],walls:[[340,175,340,345],[460,175,460,345]]},
+ // 49. Overlap through a gap.
+ {drops:2,pearls:[[310,205,1],[310,315],[490,205],[490,315,1],[240,135],[240,385,1],[560,135,1],[560,385],[230,260],[570,260],[400,125],[400,395]],walls:[[260,260,355,260],[445,260,540,260]]},
+ // 50. Open a hollow glass box from within.
+ {drops:3,pearls:[[300,160,1],[300,360],[500,160],[500,360,1],[230,90,1],[230,430,1],[570,90,1],[570,430,1]],shell:[[220,260],[580,260],[400,80],[400,440]],glassBox:[260,120,540,400]}
+];
+const $=id=>document.getElementById(id);
+const canvas=document.querySelector('canvas'), c=canvas.getContext('2d');
+const solved=new Set();
+let radius,index,board,pearls,echoes,historyStack,events,rings,aim,won,broken,busy,available;
+let audio, sound=true;
+let guides=[];
+const palette={emit:'#ffcc77',base:'#403422',pearl:'#69e8d2',light:'#95ffdf'};
+const chapterNames=['Resonators','Fragile pearls','Charged resonators','Remote resonators','Walls'];
+const chapterSize=10;
+
+function note(midi,duration=.8){
+ if(!sound || !window.AudioContext)return;
+ audio??=new AudioContext();
+ if(audio.state==='suspended')audio.resume();
+ const t=audio.currentTime,o=audio.createOscillator(),g=audio.createGain();
+ o.frequency.value=440*2**((midi-69)/12);
+ g.gain.setValueAtTime(0,t);
+ g.gain.linearRampToValueAtTime(.085,t+.015);
+ g.gain.exponentialRampToValueAtTime(.0001,t+duration);
+ o.connect(g).connect(audio.destination);o.start();o.stop(t+duration);
+}
+function update(){
+
+ $('count').textContent=String(index+1).padStart(2,'0')+' / '+boards.length;
+ $('prev').disabled=index===0;
+ $('next').disabled=index===boards.length-1;
+ $('drops').innerHTML=Array.from({length:board.drops||1},(_,i)=>'<i class="'+(i<available?'':'used')+'"></i>').join('');
+ const chapter=Math.floor(index/chapterSize);
+ [...$('chapters').children].forEach((el,i)=>{
+   if(i===chapter)el.setAttribute('aria-current','true');else el.removeAttribute('aria-current');
+   el.classList.toggle('done',i!==chapter&&boards.slice(i*chapterSize,(i+1)*chapterSize).every((_,j)=>solved.has(i*chapterSize+j)));
+ });
+ [...$('steps').children].forEach((el,j)=>{
+   const i=chapter*chapterSize+j;
+   el.title='Puzzle '+(i+1);el.setAttribute('aria-label',el.title);
+   el.onclick=()=>loadBoard(i);
+   el.classList.toggle('done',solved.has(i));
+   if(i===index)el.setAttribute('aria-current','step');else el.removeAttribute('aria-current');
+ });
+ $('action').hidden=busy||(!won&&!broken&&available>0);
+ const nextLabel=(index+1)%chapterSize===0?'Next chapter  →':'Next  →';
+ $('action').textContent=won?(index===boards.length-1?'Play again ↻':nextLabel):'Retry  ↻';
+ $('status').textContent='Puzzle '+(index+1)+'. '+(won?'Solved':broken?'Shell broken':available+' pulses left');
+}
+function loadBoard(i,show=false){
+
+ index=i; board=boards[i];aim=null;
+ radius=i<10?echoRadius:i<40?86:210;
+ board={...board,damage:0};
+ setWalls();
+ history.replaceState(null,'','#'+(i+1));
+ historyStack=[];available=board.drops||1;
+ pearls=board.pearls.map(([x,y,on])=>({x,y,on:!!on}));
+ for(const [x,y] of board.shell||[])pearls.push({x,y,shell:true,on:false});
+ echoes=[
+   ...(board.echo||[]).map(([x,y])=>({x,y})),
+   ...(board.charge||[]).map(([x,y])=>({x,y,charge:true,stored:false})),
+   ...(board.links||[]).map(([x,y,u,v,cx,cy])=>({x,y,out:{x:u,y:v},cx,cy}))
+ ];
+ guides=echoes.flatMap(emitter=>{
+   const source=emitter.out||emitter;
+   return targets(source,echoRadius).map(target=>({
+     emitter,source,target,bend:guideBend(source,target)
+   }));
+ });
+ clearMotion();
+}
+function boxEdges([x,y,u,v]){
+ return [[x,y,u,y],[u,y,u,v],[x,v,u,v],[x,y,x,v]];
+}
+function setWalls(){
+ const {walls=[],boxes=[],glass,glassBox}=boards[index];
+ board.fixed=[...walls,...boxes.flatMap(boxEdges)];
+ board.fragile=glassBox?boxEdges(glassBox):glass?[glass]:[];
+ board.edges=board.damage<2?[...board.fixed,...board.fragile]:board.fixed;
+}
+function glassDistance(source){
+ // A single wave can touch several sides, but the whole box takes one hit.
+ return Math.min(...board.fragile.map(([x,y,u,v])=>Math.hypot(
+   Math.max(x-source.x,source.x-u,0),Math.max(y-source.y,source.y-v,0)
+ )));
+}
+function clearMotion(){
+ board.hitAt=-Infinity;
+ board.fadeTime=420;
+ events=[];rings=[];busy=won=broken=false;
+ for(const p of [...pearls,...echoes])p.flash=-Infinity;
+ update();
+}
+function undo(){
+ if(!historyStack.length)return;
+ const state=historyStack.pop();
+ board.damage=state.damage;setWalls();
+ pearls.forEach((p,i)=>{p.on=state.lights[i];p.cracked=false});
+ echoes.forEach((p,i)=>p.stored=state.charges[i]);
+ available++;clearMotion();
+}
+function emit(source,start,reach=echoRadius){
+ const ring={source,x:source.x,y:source.y,start,reach};
+ rings.push(ring);
+ if(board.fragile.length&&board.damage<2){
+   const distance=glassDistance(source);
+   if(distance<=reach)ring.impact=start+distance*travel;
+ }
+ for(const p of targets(source,reach)){
+   const d=Math.hypot(source.x-p.x,source.y-p.y);
+   events.push({p,time:start+d*travel});
+ }
+ events.sort((a,b)=>a.time-b.time);
+}
+function drop(point){
+ if(busy||won||broken||!available||onWall(point))return;
+
+ historyStack.push({damage:board.damage,lights:pearls.map(p=>p.on),charges:echoes.map(p=>p.stored)});
+ available--;busy=true;
+ echoes.forEach(p=>p.fired=false);
+ note(48);emit(point,performance.now(),radius);update();
+}
+function tick(now){
+ while(events.length&&events[0].time<=now){
+   const {p,time}=events.shift();
+   if(echoes.includes(p)){
+     if(p.fired)continue;
+     if(p.charge&&!p.stored){p.flash=time;p.stored=true;note(62);continue}
+     p.fired=true;p.stored=false;
+     if(p.out)emit(p.out,time+240);
+     else emit(p,time);
+     note(p.out?74:p.charge?69:67);
+   }else{
+     if(p.shell&&p.on){
+       p.cracked=broken=true;p.flash=time;note(38);continue;
+     }
+     p.on=!p.on;
+     note(p.on?[72,76,79,81,84][pearls.indexOf(p)%5]:53);
+   }
+   p.flash=time;
+ }
+ // Keep the second wave clipped until it has passed. Only the next drop crosses.
+ for(const ring of rings){
+   if(ring.impact!==undefined&&now>=ring.impact){
+     board.hitAt=ring.impact;
+     board.fadeTime=Math.min(420,ring.start+ring.reach*travel+fade-ring.impact);
+     ring.impact=undefined;
+     board.damage++;
+     note(board.damage===1?83:90,.45);
+   }
+ }
+ rings=rings.filter(r=>now-r.start<r.reach*travel+fade);
+ if(busy&&!rings.length){
+   if(board.damage===2)setWalls();
+   busy=false;won=!broken&&pearls.every(p=>p.on);
+   if(won){
+
+     solved.add(index);note(60,1.6);note(79,1.6)}
+   update();
+ }
+}
+const backdrop=document.createElement('canvas');
+let topY,height;
+function resize(){
+ const rect=canvas.getBoundingClientRect(),scale=Math.min(3,devicePixelRatio)*rect.width/800;
+ height=800*rect.height/rect.width;topY=260-height/2;
+ canvas.width=backdrop.width=Math.round(800*scale);
+ canvas.height=backdrop.height=Math.round(height*scale);
+ for(const ctx of [c,backdrop.getContext('2d')])ctx.setTransform(scale,0,0,scale,0,-topY*scale);
+ const b=backdrop.getContext('2d');
+ const g=b.createRadialGradient(380,225,0,380,225,535);
+ g.addColorStop(0,'#153d42');g.addColorStop(.68,'#0b292f');g.addColorStop(1,'#081e26');
+ b.fillStyle=g;b.fillRect(0,topY,800,height);
+ // Thin bathymetric contours along opposite shores.
+ for(let side=0;side<2;side++){
+   b.save();if(side){b.translate(800,520);b.rotate(Math.PI)}
+   for(let i=0;i<26;i++){
+     b.beginPath();
+     for(let j=0;j<=160;j++){
+       const y=j/160*height;
+       const x=175-i*9-y*.46+26*Math.sin(y/57+i*.11)+11*Math.cos(y/22+i*.08)+30*Math.cos(y/103);
+       b.lineTo(x,topY+y);
+     }
+     b.strokeStyle=i%5?'#80c5b817':'#80c5b82a';b.lineWidth=.9;b.stroke();
+   }
+   b.restore();
+ }
+ let seed=713;
+ const random=()=> (seed=seed*16807%2147483647)/2147483647;
+ for(let i=0;i<850;i++){
+   b.fillStyle='rgba(180,231,218,'+random()*.27+')';
+   b.beginPath();b.arc(random()*800,topY+random()*height,random()*1.1,0,Math.PI*2);b.fill();
+ }
+}
+function circle(x,y,r,color,width=0){
+ c.beginPath();c.arc(x,y,r,0,Math.PI*2);
+ if(width){c.lineWidth=width;c.strokeStyle=color;c.stroke()}
+ else{c.fillStyle=color;c.fill()}
+}
+function halo(x,y,r,color){
+ const g=c.createRadialGradient(x,y,0,x,y,r);
+ g.addColorStop(0,color);g.addColorStop(1,'transparent');circle(x,y,r,g);
+}
+// These guides show one hop. The simulation still propagates circular waves.
+// Axis-aligned walls cast straight shadows. A point on the wall is not a valid drop.
+function blocked(a,b){
+ return board.edges?.some(([x,y,u,v])=>{
+   const vertical=x===u;
+   const delta=vertical?b.x-a.x:b.y-a.y;
+   if(!delta)return false;
+   const t=(vertical?x-a.x:y-a.y)/delta;
+   if(t<=0||t>=1)return false;
+   const hit=vertical?a.y+t*(b.y-a.y):a.x+t*(b.x-a.x);
+   return vertical?hit>=y&&hit<=v:hit>=x&&hit<=u;
+ });
+}
+function onWall({x,y}){
+ return board.edges.some(([a,b,u,v])=>x>=a-5&&x<=u+5&&y>=b-5&&y<=v+5);
+}
+function targets(source,reach){
+ return [...pearls,...echoes].filter(p=>p!==source&&Math.hypot(source.x-p.x,source.y-p.y)<=reach&&!blocked(source,p));
+}
+function focusAt(point){
+ let closest=null,distance=25;
+ for(const p of [...pearls,...echoes]){
+   for(const end of p.out?[p,p.out]:[p]){
+     const d=Math.hypot(end.x-point.x,end.y-point.y);
+     if(d<distance){closest=p;distance=d}
+   }
+ }
+ return closest;
+}
+// Bend around a third node that would otherwise look like part of this connection.
+function guideBend(source,target){
+ const dx=target.x-source.x,dy=target.y-source.y,d=Math.hypot(dx,dy);
+ let bend=0;
+ for(const p of [...pearls,...echoes,...echoes.filter(e=>e.out).map(e=>e.out)]){
+   if(p===source||p===target)continue;
+   const x=p.x-source.x,y=p.y-source.y;
+   const t=(x*dx+y*dy)/(d*d),side=(y*dx-x*dy)/d;
+   if(t<=0||t>=1||Math.abs(side)>=26)continue;
+   const direction=side===0?Math.sign(dx||dy):Math.sign(side);
+   const offset=-direction*(29-Math.abs(side))/(2*t*(1-t));
+   if(Math.abs(offset)>Math.abs(bend))bend=offset;
+ }
+ return Math.max(-62,Math.min(62,bend));
+}
+// Leave a narrow break in the lower line at crossings.
+function strokePath(){
+ c.save();
+ c.setLineDash([]);c.globalAlpha=1;c.strokeStyle='#11343b';c.lineWidth+=5;
+ c.stroke();
+ c.restore();c.stroke();
+}
+function drawGuide({source,target,bend},highlight,now,fronts){
+ const dx=target.x-source.x,dy=target.y-source.y,d=Math.hypot(dx,dy);
+ const wave=rings.find(r=>r.source===source);
+ const age=wave?now-wave.start:-1;
+ const traveling=age>=0&&age<d*travel+fade;
+ const color=palette.emit;
+ c.save();
+ c.translate(source.x,source.y);c.rotate(Math.atan2(dy,dx));
+ c.strokeStyle=color;c.lineWidth=highlight||traveling?1.8:1.25;
+ c.globalAlpha=highlight ? .92 : traveling ? .55 : .26;
+ const lift=t=>2*t*(1-t)*bend;
+ const a=17/d,b=1-16/d;
+ c.beginPath();c.moveTo(17,lift(a));
+ c.quadraticCurveTo((d+1)/2,lift(a)+(b-a)*bend*(1-2*a),d-16,lift(b));
+ strokePath();
+ if(traveling){
+   const front=Math.min(d,age/travel);
+   c.globalAlpha=Math.min(1,(d*travel+fade-age)/fade);
+   let t=front/d;
+   if(bend){
+     // Intersect the curved guide with the moving wavefront.
+     let low=0,high=t;
+     for(let i=0;i<10;i++){
+       t=(low+high)/2;
+       if(Math.hypot(d*t,lift(t))<front)low=t;else high=t;
+     }
+   }
+   fronts.push({x:source.x+t*dx-lift(t)*dy/d,y:source.y+t*dy+lift(t)*dx/d,color,alpha:c.globalAlpha});
+ }
+ c.restore();
+}
+function drawConnections(focus,now){
+ const related=new Set([focus]),fronts=[];
+ for(const edge of guides){
+   const highlight=focus===edge.emitter||(!echoes.includes(focus)&&focus===edge.target);
+   if(highlight){related.add(edge.emitter);related.add(edge.target)}
+   // A bidirectional connection needs one line at rest, both wavefronts in motion.
+   const duplicate=!busy&&!focus&&!edge.target.out&&!edge.emitter.out&&
+     echoes.indexOf(edge.target)>=0&&echoes.indexOf(edge.target)<echoes.indexOf(edge.emitter);
+   if(!duplicate&&(highlight||(!focus)))drawGuide(edge,highlight,now,fronts);
+ }
+ c.save();
+ for(const {x,y,color,alpha} of fronts){
+   c.globalAlpha=alpha;circle(x,y,3.2,color);
+ }
+ c.restore();
+ return related;
+}
+function drawLink({x,y,out,flash,cx,cy},now){
+ // Bend opposing threads away from one another.
+ const dx=out.x-x,dy=out.y-y;
+ const custom=cx!==undefined;
+ const u=custom?cx:x+dx/2-dy*.26,v=custom?cy:y+dy/2+dx*.26;
+ const t=(now-flash)/240;
+ c.save();
+ const rim=palette.emit;
+ c.strokeStyle=rim+'df';
+ c.lineWidth=2;c.setLineDash([6,5]);
+ c.beginPath();c.moveTo(x,y);c.quadraticCurveTo(u,v,out.x,out.y);
+ if(custom)strokePath();else c.stroke();
+ c.setLineDash([]);
+ if(t>=0&&t<=1){
+   const a=1-t;
+   circle(a*a*x+2*a*t*u+t*t*out.x,a*a*y+2*a*t*v+t*t*out.y,6,'#ffffff');
+ }
+ c.translate(out.x,out.y);
+ circle(0,0,13,palette.base);circle(0,0,11,rim,2);
+ circle(0,0,5,rim,1);
+ for(let i=0;i<6;i++){
+   c.rotate(Math.PI/3);
+   c.beginPath();c.moveTo(15,0);c.lineTo(21,0);c.stroke();
+ }
+ c.restore();
+}
+function drawDiamond({x,y,flash,charge,stored},now,breath){
+ const lit=now-flash<420;
+ const color=palette.emit;
+ if(lit||stored)halo(x,y,46,color+(stored?'77':'36'));
+ c.save();c.translate(x,y);c.rotate(Math.PI/4);
+ c.fillStyle=palette.base;
+ c.strokeStyle=color;c.lineWidth=2;
+ if(charge){
+   // A dark gap separates the two chambers even when both flash.
+   c.rotate(-Math.PI/4);
+   for(const side of [-1,1]){
+     c.beginPath();c.moveTo(-15,side*2.5);c.lineTo(0,side*17.5);c.lineTo(15,side*2.5);c.closePath();
+     c.fillStyle=(stored?side===1:lit)?color:palette.base;
+     c.fill();c.stroke();
+   }
+   c.restore();
+   return;
+ }
+ c.fillRect(-12,-12,24,24);c.strokeRect(-12,-12,24,24);
+ c.fillStyle=color;
+ c.fillRect(-4,-4,8,8);
+ c.restore();
+ if(lit)circle(x,y,22+breath*3,color,2);
+}
+function drawPearl({x,y,on,flash,shell,cracked},now){
+ const f=Math.max(0,1-Math.max(0,now-flash)/480);
+ const lit=palette.light;
+ const idle=palette.pearl;
+ const edge=cracked?'#ff786b':on?lit:idle;
+ if(on)halo(x,y,38,cracked?'#ff523977':lit+'88');
+ if(f){
+   c.save();c.globalAlpha*=f;
+   circle(x,y,22+32*(1-f),edge,2);c.restore();
+ }
+ if(shell){
+   c.save();c.translate(x,y);c.strokeStyle=edge;c.lineWidth=2.6;
+   const span=6.5;
+   const offset=cracked?6+f*8:0;
+   for(let j=0;j<6;j++){
+     c.rotate(Math.PI/3);
+     c.beginPath();c.moveTo(-span,-18-offset);c.lineTo(0,-23-offset);c.lineTo(span,-18-offset);c.stroke();
+   }
+   if(cracked){
+     c.beginPath();c.moveTo(-8,-13);c.lineTo(3,-2);c.lineTo(-4,3);c.lineTo(8,14);c.stroke();
+   }
+   c.restore();
+   if(cracked)return;
+ }else circle(x,y,19,edge,1.6);
+ circle(x,y,14,on?lit:'#09232b');
+ circle(x,y,on?9:4,on?'#effff2':idle+'ab');
+}
+function drawNode(p,render,dim){
+ c.save();
+ if(dim)c.globalAlpha=.35;
+ c.translate(p.x,p.y);c.scale(.79,.79);c.translate(-p.x,-p.y);
+ render();
+ c.restore();
+}
+// The same two rays bound the preview shadow and the moving wave.
+function wallShadow({x,y},[a,b,u,v]){
+ if(a===u?x===a:y===b)return null;
+ const path=new Path2D();
+ path.moveTo(a,b);path.lineTo(u,v);
+ path.lineTo(x+(u-x)*2000,y+(v-y)*2000);
+ path.lineTo(x+(a-x)*2000,y+(b-y)*2000);
+ path.closePath();
+ return path;
+}
+function clipWave(source){
+ for(const wall of board.edges){
+   const shadow=wallShadow(source,wall);
+   if(!shadow)continue;
+   shadow.rect(0,topY,800,height);
+   c.clip(shadow,'evenodd');
+ }
+}
+function drawShadowPreview(source){
+ // Paint the shadow once, then restore the reachable part. Overlapping
+ // shadows from different edges of a box should have a single shade.
+ c.save();
+ circle(source.x,source.y,radius,'#010d17a8');c.clip();
+ clipWave(source);
+ c.drawImage(backdrop,0,topY,800,height);
+ c.restore();
+ circle(source.x,source.y,radius,'#e5f8ff40',1);
+}
+function glassOpacity(now){
+ if(!board.damage)return 1;
+ const t=Math.min(1,Math.max(0,(now-board.hitAt)/board.fadeTime));
+ const progress=t*t*(3-2*t);
+ return board.damage===1?1-.5*progress:.5*(1-progress);
+}
+function wallPath(edges){
+ c.beginPath();
+ for(const [x,y,u,v] of edges){
+   c.moveTo(x,y);c.lineTo(u,v);
+ }
+}
+function drawWalls(now){
+ c.save();
+ c.lineWidth=4;c.lineCap='square';
+ c.strokeStyle='#e5d5b9';
+ wallPath(board.fixed);c.stroke();
+ if(board.fragile.length){
+   c.globalAlpha=glassOpacity(now);
+   c.strokeStyle='#86d5ff';
+   wallPath(board.fragile);c.stroke();
+ }
+ c.restore();
+}
+// Inside the wave clip, only the face that receives the pulse can light up.
+// A fading band follows the intersections of the wavefront and the wall.
+function lightWalls({x,y},reach,age){
+ if(!board.fixed.length)return;
+ const preview=age===undefined;
+ const front=preview?reach:Math.min(reach,age/travel);
+ const tail=preview?0:Math.max(0,(age-fade)/travel);
+ if(front<=tail)return;
+ c.save();
+ c.beginPath();c.arc(x,y,front,0,Math.PI*2);
+ if(tail){c.moveTo(x+tail,y);c.arc(x,y,tail,0,Math.PI*2)}
+ c.clip('evenodd');
+ const light=c.createRadialGradient(x,y,tail,x,y,front);
+ if(preview){
+   light.addColorStop(0,'#fffbe5');light.addColorStop(1,'#fff6d3cc');
+ }else{
+   light.addColorStop(0,'#ffe1a100');
+   light.addColorStop(1,'#fffbee');
+ }
+ wallPath(board.fixed);
+ c.strokeStyle=light;c.lineWidth=preview?7:10;
+ c.shadowColor=preview?'#ffda80':'#ffb849';
+ c.shadowBlur=(preview?9:16)*c.getTransform().a;
+ c.stroke();c.restore();
+}
+
+function draw(now){
+ tick(now);
+ c.drawImage(backdrop,0,topY,800,height);
+ const preview=aim&&!busy&&!won&&!broken&&available&&!onWall(aim);
+ if(board.edges.length&&preview)drawShadowPreview(aim);
+ if(board.edges.length)drawWalls(now);
+ const breath=(1+Math.sin(now*.003))/2;
+ const focus=aim&&!busy?focusAt(aim):null;
+ const related=drawConnections(focus,now);
+ const dim=p=>focus&&!related.has(p);
+ for(const p of echoes)if(p.out){
+   c.save();if(dim(p))c.globalAlpha=.28;
+   drawLink(p,now);c.restore();
+ }
+ if(focus){
+   circle(focus.x,focus.y,21,'#e5fff4',1.4);
+ }
+ if(preview){
+   const {x,y}=aim;
+   c.save();clipWave(aim);
+   const ink='#ffffff';
+   circle(x,y,radius,ink+(board.edges.length?'14':'08'));
+   c.setLineDash([2,6]);circle(x,y,radius,ink+'b0',1.4);c.setLineDash([]);
+   lightWalls(aim,radius);
+   c.restore();
+   for(const p of targets(aim,radius)){
+     if(p!==focus)circle(p.x,p.y,19,ink+'bc',1.5);
+   }
+   circle(x,y,4,ink);circle(x,y,10,ink+'99',1);
+ }
+ for(const {source,x,y,start,reach} of rings){
+   const color=echoes.some(p=>(p.out||p)===source)?palette.emit:'#ffffff';
+   if(now<start)continue;
+   const age=Math.max(0,now-start),r=Math.min(reach,age/travel);
+   c.save();clipWave(source);
+   c.globalAlpha=Math.min(1,(reach*travel+fade-age)/fade);
+   circle(x,y,r,color+'10');circle(x,y,r,color,1.5);
+   lightWalls(source,reach,age);
+   circle(x,y,4,color);c.restore();
+ }
+ for(const p of echoes)drawNode(p,()=>drawDiamond(p,now,breath),dim(p));
+ for(const p of pearls)drawNode(p,()=>drawPearl(p,now),dim(p));
+
+ requestAnimationFrame(draw);
+}
+function position(e){
+ const box=canvas.getBoundingClientRect();
+ const point={x:(e.clientX-box.left)*800/box.width,y:topY+(e.clientY-box.top)*height/box.height};
+
+ return point;
+}
+canvas.onpointermove=e=>{
+ aim=position(e);
+ canvas.style.cursor=onWall(aim)?'not-allowed':'crosshair';
+};
+canvas.onpointerleave=()=>aim=null;
+canvas.onpointercancel=()=>aim=null;
+canvas.onpointerdown=e=>{if(e.isPrimary)aim=position(e)};
+canvas.onpointerup=e=>{
+ if(!e.isPrimary||e.button!==0)return;
+ const p=position(e);
+ if(p.x>=0&&p.x<=800&&p.y>=topY&&p.y<=topY+height)drop(p);
+ if(e.pointerType==='touch')aim=null;
+};
+$('sound').onclick=()=>{
+ sound=!sound;$('sound').setAttribute('aria-pressed',sound);
+ $('waves').setAttribute('d',sound?'M16 8q4 4 0 8M19 5q7 7 0 14':'M16 9l6 6m0-6-6 6');note(72);
+};
+$('prev').onclick=()=>loadBoard(index-1);
+$('next').onclick=()=>loadBoard(index+1);
+$('reset').onclick=()=>loadBoard(index);
+$('action').onclick=()=>loadBoard(won?(index+1)%boards.length:index);
+chapterNames.forEach((name,i)=>{
+ const b=document.createElement('button');
+ b.textContent=['I','II','III','IV','V'][i];
+ b.title=name+' · '+(i*chapterSize+1)+'–'+((i+1)*chapterSize);
+ b.setAttribute('aria-label',b.title);
+ b.onclick=()=>loadBoard(i*chapterSize);
+ $('chapters').append(b);
+});
+for(let j=0;j<chapterSize;j++)$('steps').append(document.createElement('button'));
+document.onkeydown=e=>{
+ if(e.altKey||e.ctrlKey||e.metaKey)return;
+ if(e.key.toLowerCase()==='r')loadBoard(index);
+ if(e.key==='z')undo();
+ if(e.target!==canvas)return;
+ if(e.key.startsWith('Arrow')||e.key===' '||e.key==='Enter'){
+   e.preventDefault();aim??={x:400,y:260};
+   const step=e.shiftKey?2:10;
+   if(e.key==='ArrowLeft')aim.x=Math.max(0,aim.x-step);
+   if(e.key==='ArrowRight')aim.x=Math.min(800,aim.x+step);
+   if(e.key==='ArrowUp')aim.y=Math.max(topY,aim.y-step);
+   if(e.key==='ArrowDown')aim.y=Math.min(topY+height,aim.y+step);
+   if(e.key===' '||e.key==='Enter'){
+     if(!$('action').hidden)$('action').click();else drop(aim);
+   }
+ }
+};
+function fromHash(){
+ const n=Number(location.hash.slice(1));
+ loadBoard(Number.isInteger(n)&&n>=1&&n<=boards.length?n-1:0);
+}
+window.onhashchange=fromHash;
+fromHash();resize();new ResizeObserver(resize).observe(canvas);requestAnimationFrame(draw);
+</script>
+</html>
