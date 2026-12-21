@@ -13,6 +13,14 @@ h1{font:normal clamp(24px,4vw,34px) Georgia,serif;letter-spacing:.035em;margin:0
 svg{width:21px;height:21px;stroke:currentColor;fill:none;stroke-linejoin:round;stroke-linecap:round;stroke-width:1.5}
 h1 svg{width:34px;height:34px;color:#edc583;stroke-width:1}
 button{font:inherit;background:none;color:#afc9c9;border:none;border-radius:50%;cursor:pointer;display:grid;place-items:center;width:42px;height:42px;transition:background .2s}
+.tools{display:flex;align-items:center;gap:5px}
+select,#inspect{font:inherit;font-size:13px;background:#10272c;color:#cde1dd;border:1px solid #345057;border-radius:10px;padding:0 12px;height:35px;width:auto;cursor:pointer}
+#inspect[aria-pressed=true]{color:#ffdea2;border-color:#dfba7b;background:#352e22}
+@media(max-width:540px){
+ header{flex-wrap:wrap;height:auto;padding:6px 4px 12px}
+ .tools{width:100%}
+ #sound{margin-left:auto}
+}
 button:disabled{opacity:.25;cursor:default}
 button:enabled:hover{background:#ffffff0e;color:white}
 button:focus-visible,canvas:focus-visible{outline:2px solid #f3ce92}
@@ -45,7 +53,16 @@ canvas{display:block;width:100%;aspect-ratio:800/520;touch-action:none;cursor:cr
 <main>
 <header>
 <h1><svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="14"/><circle cx="16" cy="16" r="9"/><circle cx="16" cy="16" r="3" fill="currentColor"/></svg>Resonance</h1>
+<div class="tools">
+<select aria-label="Connection view" id="view">
+<option value="original">Original</option>
+<option value="permanent">Permanent</option>
+<option value="hover">Hover</option>
+<option value="hybrid" selected>Hybrid</option>
+</select>
+<button id="inspect" aria-pressed="false" title="Inspect without spending a pulse (I)">Inspect</button>
 <button id="sound" title="Toggle sound" aria-label="Sound" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3z"/><path id="waves" d="M16 8q4 4 0 8M19 5q7 7 0 14"/></svg></button>
+</div>
 </header>
 <div id="field">
 <canvas tabindex="0" aria-label="Pulse field. Aim with the arrow keys and press space to release."></canvas>
@@ -112,6 +129,18 @@ const canvas=document.querySelector('canvas'), c=canvas.getContext('2d');
 const solved=new Set();
 let radius,index,board,pearls,echoes,historyStack,events,rings,aim,won,broken,busy,available;
 let audio, sound=true;
+let mode=$('view').value,inspecting=false,guides=[];
+function toggleInspect(){
+ inspecting=!inspecting;
+ $('inspect').setAttribute('aria-pressed',inspecting);
+ canvas.style.cursor=inspecting?'help':'crosshair';
+}
+$('inspect').onclick=toggleInspect;
+$('view').onchange=()=>{
+ mode=$('view').value;
+ if(mode==='original'&&inspecting)toggleInspect();
+ $('inspect').disabled=mode==='original';
+};
 function note(midi,duration=.8){
  if(!sound || !window.AudioContext)return;
  audio??=new AudioContext();
@@ -149,6 +178,10 @@ function loadBoard(i){
    ...(board.charge||[]).map(([x,y])=>({x,y,charge:true,stored:false})),
    ...(board.links||[]).map(([x,y,u,v])=>({x,y,out:{x:u,y:v}}))
  ];
+ guides=echoes.flatMap(emitter=>{
+   const source=emitter.out||emitter;
+   return targets(source,echoRadius).map(target=>({emitter,source,target}));
+ });
  clearMotion();
 }
 function clearMotion(){
@@ -164,10 +197,10 @@ function undo(){
  available++;clearMotion();
 }
 function emit(source,start,reach=echoRadius,color='#ffe0a4'){
- rings.push({x:source.x,y:source.y,start,reach,color});
- for(const p of [...pearls,...echoes]){
+ rings.push({source,x:source.x,y:source.y,start,reach,color});
+ for(const p of targets(source,reach)){
    const d=Math.hypot(source.x-p.x,source.y-p.y);
-   if(d<=reach && p!==source)events.push({p,time:start+d*travel});
+   events.push({p,time:start+d*travel});
  }
  events.sort((a,b)=>a.time-b.time);
 }
@@ -246,6 +279,53 @@ function halo(x,y,r,color){
  const g=c.createRadialGradient(x,y,0,x,y,r);
  g.addColorStop(0,color);g.addColorStop(1,'transparent');circle(x,y,r,g);
 }
+// These guides show one hop. The simulation still propagates circular waves.
+function targets(source,reach){
+ return [...pearls,...echoes].filter(p=>p!==source&&Math.hypot(source.x-p.x,source.y-p.y)<=reach);
+}
+function focusAt(point){
+ let closest=null,distance=25;
+ for(const p of [...pearls,...echoes]){
+   for(const end of p.out?[p,p.out]:[p]){
+     const d=Math.hypot(end.x-point.x,end.y-point.y);
+     if(d<distance){closest=p;distance=d}
+   }
+ }
+ return closest;
+}
+function guideColor(p){
+ return p.out?'#dfb5ff':p.charge?'#87dbff':'#ffcf83';
+}
+function drawGuide({emitter,source,target},highlight,now){
+ const dx=target.x-source.x,dy=target.y-source.y,d=Math.hypot(dx,dy);
+ const wave=rings.find(r=>r.source===source);
+ const age=wave?now-wave.start:-1;
+ const traveling=age>=0&&age<d*travel+fade;
+ const color=guideColor(emitter);
+ c.save();
+ c.translate(source.x,source.y);c.rotate(Math.atan2(dy,dx));
+ c.strokeStyle=color;c.lineWidth=highlight||traveling?1.8:1.25;
+ c.globalAlpha=highlight ? .92 : traveling ? .55 : mode==='permanent' ? .52 : .26;
+ c.beginPath();c.moveTo(17,0);c.lineTo(d-16,0);c.stroke();
+ if(highlight){
+   c.beginPath();c.moveTo(d-29,-4);c.lineTo(d-23,0);c.lineTo(d-29,4);c.stroke();
+ }
+ if(traveling){
+   const front=Math.min(d,age/travel);
+   c.globalAlpha=Math.min(1,(d*travel+fade-age)/fade);
+   circle(front,0,3.2,color);
+ }
+ c.restore();
+}
+function drawConnections(focus,now){
+ const related=new Set([focus]);
+ for(const edge of guides){
+   const highlight=focus===edge.emitter||(!echoes.includes(focus)&&focus===edge.target);
+   if(highlight){related.add(edge.emitter);related.add(edge.target)}
+   if(highlight||(!focus&&mode!=='hover'))drawGuide(edge,highlight,now);
+ }
+ return related;
+}
 function drawLink({x,y,out,flash},now){
  // Bend opposing threads away from one another.
  const dx=out.x-x,dy=out.y-y;
@@ -270,8 +350,8 @@ function drawLink({x,y,out,flash},now){
 }
 function drawDiamond({x,y,flash,charge,stored,out},now,breath){
  const lit=now-flash<420;
- const color=out?'#dfb5ff':charge?'#87dbff':'#ffcf83';
- halo(x,y,46,color+(stored?'77':'36'));
+ const color=guideColor({out,charge});
+ if(mode==='original'||lit||stored)halo(x,y,46,color+(stored?'77':'36'));
  c.save();c.translate(x,y);c.rotate(Math.PI/4);
  c.fillStyle=out?'#372650':charge?'#102f4b':'#473c2b';
  c.strokeStyle=color;c.lineWidth=2;
@@ -286,12 +366,12 @@ function drawDiamond({x,y,flash,charge,stored,out},now,breath){
    }
  }else c.fillRect(-4,-4,8,8);
  c.restore();
- circle(x,y,22+breath*3,color+(lit?'ff':'66'),lit?2:1);
+ if(mode==='original'||lit)circle(x,y,22+breath*3,color+(lit?'ff':'66'),lit?2:1);
 }
 function drawPearl({x,y,on,flash,shell,cracked},now,breath){
  const f=Math.max(0,1-(now-flash)/480);
  const edge=cracked?'#ff786b':shell?'#ffb19c':on?'#aaffdf':'#b7dcd5';
- if(on)halo(x,y,59+breath*7,cracked?'#ff523977':'#63ffda88');
+ if(on)halo(x,y,mode==='original'?59+breath*7:38,cracked?'#ff523977':'#63ffda88');
  if(f){c.globalAlpha=f;circle(x,y,22+32*(1-f),on&&!cracked?'#bbffed':'#ff977a',2);c.globalAlpha=1}
  if(shell){
    c.save();c.translate(x,y);c.strokeStyle=edge;c.lineWidth=2.2;
@@ -307,19 +387,43 @@ function drawPearl({x,y,on,flash,shell,cracked},now,breath){
  }else circle(x,y,19,edge,1.6);
  circle(x,y,14,on?'#95ffde':'#09232b');
  circle(x,y,on?9:4,on?'#effff2':shell?edge:'#80acae');
- if(!shell&&!on)circle(x,y,23+breath*2,'#bfffff30',1);
+ if(mode==='original'&&!shell&&!on)circle(x,y,23+breath*2,'#bfffff30',1);
+}
+function drawNode(p,render,dim){
+ c.save();
+ if(dim)c.globalAlpha=.35;
+ if(mode!=='original'){
+   c.translate(p.x,p.y);c.scale(.79,.79);c.translate(-p.x,-p.y);
+ }
+ render();
+ c.restore();
 }
 function draw(now){
  tick(now);
  c.drawImage(backdrop,0,topY,800,height);
  const breath=(1+Math.sin(now*.003))/2;
- for(const p of echoes)if(p.out)drawLink(p,now);
- if(aim&&!busy&&!won&&!broken&&available){
+ const original=mode==='original';
+ const canFocus=!original&&(inspecting||mode==='hover'||mode==='hybrid');
+ const focus=aim&&!busy&&canFocus?focusAt(aim):null;
+ const related=original?null:drawConnections(focus,now);
+ const dim=p=>focus&&!related.has(p);
+ for(const p of echoes)if(p.out){
+   c.save();if(dim(p))c.globalAlpha=.28;
+   drawLink(p,now);c.restore();
+ }
+ if(focus){
+   circle(focus.x,focus.y,21,'#e5fff4',1.4);
+   if(inspecting&&echoes.includes(focus)){
+     const source=focus.out||focus;
+     circle(source.x,source.y,echoRadius,guideColor(focus)+'66',1);
+   }
+ }
+ if(aim&&!busy&&!won&&!broken&&available&&!inspecting){
    const {x,y}=aim;
    circle(x,y,radius,'#ffeab108');
    c.setLineDash([2,6]);circle(x,y,radius,'#ffdf9fb0',1.4);c.setLineDash([]);
    for(const p of [...pearls,...echoes]){
-     if(Math.hypot(p.x-x,p.y-y)<=radius)circle(p.x,p.y,28,'#ffe4afbc',1.5);
+     if(p!==focus&&Math.hypot(p.x-x,p.y-y)<=radius)circle(p.x,p.y,original?28:19,'#ffe4afbc',1.5);
    }
    circle(x,y,4,'#ffe4af');circle(x,y,10,'#ffe4af99',1);
  }
@@ -327,12 +431,12 @@ function draw(now){
    if(now<start)continue;
    const age=Math.max(0,now-start),r=Math.min(reach,age/travel);
    c.globalAlpha=Math.min(1,(reach*travel+fade-age)/fade);
-   circle(x,y,r,color+'20');circle(x,y,r,color,2);
-   if(r>10)circle(x,y,r-10,color+'55',1);
+   circle(x,y,r,color+(original?'20':'10'));circle(x,y,r,color,original?2:1.5);
+   if(original&&r>10)circle(x,y,r-10,color+'55',1);
    circle(x,y,4,'#ffdfac');c.globalAlpha=1;
  }
- for(const p of echoes)drawDiamond(p,now,breath);
- for(const p of pearls)drawPearl(p,now,breath);
+ for(const p of echoes)drawNode(p,()=>drawDiamond(p,now,breath),dim(p));
+ for(const p of pearls)drawNode(p,()=>drawPearl(p,now,breath),dim(p));
  requestAnimationFrame(draw);
 }
 function position(e){
@@ -340,11 +444,13 @@ function position(e){
  return {x:(e.clientX-box.left)*800/box.width,y:topY+(e.clientY-box.top)*height/box.height};
 }
 canvas.onpointermove=e=>aim=position(e);
-canvas.onpointerleave=canvas.onpointercancel=()=>aim=null;
+canvas.onpointerleave=e=>{if(!inspecting||e.pointerType!=='touch')aim=null};
+canvas.onpointercancel=()=>aim=null;
 canvas.onpointerdown=e=>{if(e.isPrimary)aim=position(e)};
 canvas.onpointerup=e=>{
  if(!e.isPrimary||e.button!==0)return;
  const p=position(e);
+ if(inspecting){aim=p;return}
  if(p.x>=0&&p.x<=800&&p.y>=topY&&p.y<=topY+height)drop(p);
  if(e.pointerType==='touch')aim=null;
 };
@@ -363,6 +469,8 @@ boards.forEach((_,i)=>{
 });
 document.onkeydown=e=>{
  if(e.altKey||e.ctrlKey||e.metaKey)return;
+ if(e.key==='i'&&!e.repeat)$('inspect').click();
+ if(e.key==='Escape'&&inspecting)toggleInspect();
  if(e.key==='r')loadBoard(index);
  if(e.key==='z')undo();
  if(e.target!==canvas)return;
@@ -374,7 +482,7 @@ document.onkeydown=e=>{
    if(e.key==='ArrowUp')aim.y=Math.max(topY,aim.y-step);
    if(e.key==='ArrowDown')aim.y=Math.min(topY+height,aim.y+step);
    if(e.key===' '||e.key==='Enter'){
-     if(!$('action').hidden)$('action').click();else drop(aim);
+     if(!inspecting){if(!$('action').hidden)$('action').click();else drop(aim)}
    }
  }
 };
