@@ -1,0 +1,388 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Resonance</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#071419;color:#e4ece6;font:15px system-ui;display:grid;place-items:center;min-height:100svh}
+main{width:min(96vw,1050px,calc((100svh - 168px)*1.54));min-width:min(96vw,550px);padding:12px 0}
+header,footer,nav,.controls{display:flex;align-items:center}
+header,footer{justify-content:space-between;padding:0 8px;height:68px}
+h1{font:normal clamp(24px,4vw,34px) Georgia,serif;letter-spacing:.035em;margin:0;display:flex;align-items:center;gap:12px}
+svg{width:21px;height:21px;stroke:currentColor;fill:none;stroke-linejoin:round;stroke-linecap:round;stroke-width:1.5}
+h1 svg{width:34px;height:34px;color:#edc583;stroke-width:1}
+button{font:inherit;background:none;color:#afc9c9;border:none;border-radius:50%;cursor:pointer;display:grid;place-items:center;width:42px;height:42px;transition:background .2s}
+button:disabled{opacity:.25;cursor:default}
+button:enabled:hover{background:#ffffff0e;color:white}
+button:focus-visible,canvas:focus-visible{outline:2px solid #f3ce92}
+#field{position:relative;border-radius:20px;overflow:hidden;box-shadow:0 0 0 1px #79b7b633,0 18px 65px #0003;background:#0b272e}
+canvas{display:block;width:100%;aspect-ratio:800/520;touch-action:none;cursor:crosshair}
+#drops{position:absolute;top:5%;width:100%;display:flex;justify-content:center;gap:10px;pointer-events:none}
+#drops i{width:12px;height:12px;background:#ffe0ad;border-radius:50%;box-shadow:0 0 13px #ffda90aa;border:1px solid #edcc98}
+#drops i.used{background:transparent;box-shadow:none}
+#action{position:absolute;bottom:5%;left:50%;transform:translateX(-50%);border:1px solid #ecce9a91;color:#ffe0b0;background:#11282c;width:auto;padding:0 24px;border-radius:25px;letter-spacing:.06em;white-space:nowrap}
+#action:hover{background:#294044}
+[hidden]{display:none}
+#count{letter-spacing:.14em;font-size:13px;color:#efd4a6;font-variant-numeric:tabular-nums}
+#steps button{width:clamp(16px,1.85vw,22px);height:40px}
+#steps button:nth-child(10n+11){margin-left:10px}
+#steps button::before{content:'';border:1px solid #587578;border-radius:50%;width:6px;height:6px}
+#steps .done::before{background:#86e8cf;border-color:#86e8cf}
+#steps [aria-current]::before{border-color:#ffda99;box-shadow:0 0 0 4px #071419,0 0 0 5px #eaca8e}
+#status{position:absolute;clip-path:inset(100%);width:1px;height:1px;overflow:hidden}
+@media(max-width:940px),(max-height:800px){
+ main{width:min(96vw,1050px,calc((100svh - 210px)*1.54))}
+ #steps button:nth-child(10n+11){margin-left:0}
+ #steps button{width:min(6vw,32px);height:30px}
+ #steps{display:grid;grid-template-columns:repeat(15,auto);order:3;width:100%;justify-content:center}
+ footer{flex-wrap:wrap;height:auto;margin-top:10px}
+}
+@media(max-width:600px){
+ canvas{aspect-ratio:800/850}
+}
+</style>
+<main>
+<header>
+<h1><svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="14"/><circle cx="16" cy="16" r="9"/><circle cx="16" cy="16" r="3" fill="currentColor"/></svg>Resonance</h1>
+<button id="sound" title="Toggle sound" aria-label="Sound" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3z"/><path id="waves" d="M16 8q4 4 0 8M19 5q7 7 0 14"/></svg></button>
+</header>
+<div id="field">
+<canvas tabindex="0" aria-label="Pulse field. Aim with the arrow keys and press space to release."></canvas>
+<div id="drops"></div>
+<button id="action" hidden></button>
+</div>
+<footer>
+<nav>
+<button id="prev" aria-label="Previous puzzle"><svg viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></svg></button>
+<span id="count"></span>
+<button id="next" aria-label="Next puzzle"><svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></button>
+</nav>
+<nav id="steps" aria-label="Puzzles"></nav>
+<div class="controls">
+<button id="undo" title="Undo (Z)" aria-label="Undo"><svg viewBox="0 0 24 24"><path d="M9 5 4 10l5 5M4 10h10a6 6 0 0 1 0 12"/></svg></button>
+<button id="reset" title="Restart (R)" aria-label="Restart puzzle"><svg viewBox="0 0 24 24"><path d="M4 10a8 8 0 1 1 1 7M4 4v6h6"/></svg></button>
+</div>
+</footer>
+<div id="status" aria-live="polite"></div>
+</main>
+<script>
+'use strict';
+const echoRadius=144, travel=3.6, fade=210;
+// Pearls toggle on every arrival. Each diamond responds once per drop.
+const boards=[
+ {pearls:[[400,260]]},
+ {pearls:[[357,205],[593,205]]},
+ {pearls:[[230,140],[430,180],[295,360]]},
+ {pearls:[[210,260],[570,260]],echo:[[330,260]]},
+ {pearls:[[125,260],[495,260],[375,145]],echo:[[245,260],[375,260]]},
+ {pearls:[[280,225],[520,225],[400,105]],echo:[[400,225]]},
+ {drops:2,pearls:[[185,205],[615,315]]},
+ {drops:2,pearls:[[180,260],[400,260],[620,260]]},
+ {drops:2,pearls:[[160,260],[280,140],[400,260,1],[595,190],[595,330]],echo:[[280,260]]},
+ {drops:2,pearls:[[115,260],[400,260],[685,260],[235,140],[565,380]],echo:[[235,260],[565,260]]},
+ // A smaller drop, with full-sized echoes.
+ {pearls:[[170,260],[400,260],[560,260,1]],echo:[[290,260]]},
+ {drops:2,pearls:[[155,260],[390,185],[390,335],[635,260]],echo:[[275,260],[515,260]]},
+ {drops:2,pearls:[[145,260],[305,150],[305,370],[495,150],[495,370],[655,260],[400,260]],echo:[[270,260],[530,260]]},
+ {drops:3,pearls:[[120,260],[250,145],[250,375,1],[400,160],[400,360,1],[550,145],[550,375],[680,260],[400,260]],echo:[[250,260],[550,260]]},
+ // Coral shells break on a second hit.
+ {pearls:[[280,260],[520,260]],shell:[[400,190]],echo:[[400,260]]},
+ {drops:2,pearls:[[130,260],[670,260]],shell:[[320,260],[480,260]],echo:[[250,260],[550,260]]},
+ {drops:2,pearls:[[115,260,1],[300,140],[500,380],[685,260,1]],shell:[[325,300],[475,220]],echo:[[240,260],[560,260]]},
+ {drops:3,pearls:[[100,260],[280,130,1],[280,390,1],[520,130],[520,390],[700,260,1]],shell:[[315,260],[485,260]],echo:[[220,260],[580,260]]},
+ // A split diamond stores one arrival, then releases on the next.
+ {drops:2,pearls:[[270,260],[530,260],[400,130]],charge:[[400,260]]},
+ {pearls:[[175,260],[510,260],[390,140],[390,380]],echo:[[270,260]],charge:[[390,260]]},
+ {drops:2,pearls:[[130,260],[250,140],[550,380],[670,260]],shell:[[400,145],[400,375]],echo:[[250,260],[550,260]],charge:[[375,260]]},
+ {drops:3,pearls:[[90,260,1],[215,135],[340,380],[460,140],[585,385,1],[710,260]],shell:[[340,140],[460,380]],echo:[[215,260],[585,260]],charge:[[340,260],[460,260]]},
+ // A violet inlet sends its wave to the other end of the thread.
+ {pearls:[[165,260],[585,145],[585,375]],links:[[265,260,585,260]]},
+ {drops:2,pearls:[[115,160,1],[115,360],[685,160],[685,360,1]],shell:[[345,165],[455,355]],links:[[255,165,200,360],[545,355,600,160]]},
+ {drops:2,pearls:[[100,260],[300,140],[500,380],[700,260]],shell:[[420,140],[380,380]],echo:[[220,260],[580,260]],links:[[325,260,525,290],[475,260,275,230]]},
+ {drops:3,pearls:[[110,260],[230,135],[345,385],[455,135,1],[570,385],[690,260,1]],shell:[[345,135],[455,385]],charge:[[230,260],[570,260]],links:[[330,260,570,210],[470,260,230,310]]},
+ // Studies in interference.
+ {drops:4,pearls:[[95,195],[95,325,1],[245,115,1],[245,405],[400,105,1],[400,260],[400,415,1],[555,115],[555,405],[705,195],[705,325]],shell:[[310,165],[490,355]],echo:[[205,205],[595,315]],charge:[[205,315],[595,205]]},
+ {drops:4,pearls:[[90,160,1],[90,360],[265,105,1],[265,415],[400,175],[400,345],[535,105],[535,415],[710,160],[710,360,1]],shell:[[280,215],[520,305]],charge:[[205,160],[595,360]],echo:[[205,360],[595,160]],links:[[205,260,480,115],[595,260,320,405]]},
+ {drops:4,pearls:[[90,260,1],[180,125],[140,380],[315,105,1],[315,415,1],[400,260],[485,105,1],[485,415,1],[660,140],[620,395],[710,260]],shell:[[220,415],[580,105]],echo:[[200,260],[600,260]],charge:[[335,260],[465,260]],links:[[265,330,505,240],[535,190,295,280]]},
+ {drops:5,pearls:[[105,155,1],[85,365],[215,100],[215,420,1],[345,100],[345,420],[455,100,1],[455,420,1],[585,100],[585,420],[715,155],[695,365],[400,260,1]],shell:[[280,115],[520,405]],echo:[[190,180],[610,340]],charge:[[190,340],[610,180],[345,180],[455,340]],links:[[190,260,480,150],[610,260,320,370]]}
+];
+const $=id=>document.getElementById(id);
+const canvas=document.querySelector('canvas'), c=canvas.getContext('2d');
+const solved=new Set();
+let radius,index,board,pearls,echoes,historyStack,events,rings,aim,won,broken,busy,available;
+let audio, sound=true;
+function note(midi,duration=.8){
+ if(!sound || !window.AudioContext)return;
+ audio??=new AudioContext();
+ if(audio.state==='suspended')audio.resume();
+ const t=audio.currentTime,o=audio.createOscillator(),g=audio.createGain();
+ o.frequency.value=440*2**((midi-69)/12);
+ g.gain.setValueAtTime(0,t);
+ g.gain.linearRampToValueAtTime(.085,t+.015);
+ g.gain.exponentialRampToValueAtTime(.0001,t+duration);
+ o.connect(g).connect(audio.destination);o.start();o.stop(t+duration);
+}
+function update(){
+ $('count').textContent=String(index+1).padStart(2,'0')+' / '+boards.length;
+ $('prev').disabled=index===0;
+ $('next').disabled=index===boards.length-1;
+ $('undo').disabled=$('reset').disabled=!historyStack.length;
+ $('drops').innerHTML=Array.from({length:board.drops||1},(_,i)=>'<i class="'+(i<available?'':'used')+'"></i>').join('');
+ [...$('steps').children].forEach((el,i)=>{
+   el.classList.toggle('done',solved.has(i));
+   if(i===index)el.setAttribute('aria-current','step');else el.removeAttribute('aria-current');
+ });
+ $('action').hidden=busy||(!won&&!broken&&available>0);
+ $('action').textContent=won?(index===boards.length-1?'Play again ↻':'Next  →'):'Retry  ↻';
+ $('status').textContent='Puzzle '+(index+1)+'. '+(won?'Solved':broken?'Shell broken':available+' pulses left');
+}
+function loadBoard(i){
+ index=i; board=boards[i];aim=null;
+ radius=i<10?echoRadius:86;
+ history.replaceState(null,'','#'+(i+1));
+ historyStack=[];available=board.drops||1;
+ pearls=board.pearls.map(([x,y,on])=>({x,y,on:!!on}));
+ for(const [x,y] of board.shell||[])pearls.push({x,y,shell:true,on:false});
+ echoes=[
+   ...(board.echo||[]).map(([x,y])=>({x,y})),
+   ...(board.charge||[]).map(([x,y])=>({x,y,charge:true,stored:false})),
+   ...(board.links||[]).map(([x,y,u,v])=>({x,y,out:{x:u,y:v}}))
+ ];
+ clearMotion();
+}
+function clearMotion(){
+ events=[];rings=[];busy=won=broken=false;
+ for(const p of [...pearls,...echoes])p.flash=-Infinity;
+ update();
+}
+function undo(){
+ if(!historyStack.length)return;
+ const state=historyStack.pop();
+ pearls.forEach((p,i)=>{p.on=state.lights[i];p.cracked=false});
+ echoes.forEach((p,i)=>p.stored=state.charges[i]);
+ available++;clearMotion();
+}
+function emit(source,start,reach=echoRadius,color='#ffe0a4'){
+ rings.push({x:source.x,y:source.y,start,reach,color});
+ for(const p of [...pearls,...echoes]){
+   const d=Math.hypot(source.x-p.x,source.y-p.y);
+   if(d<=reach && p!==source)events.push({p,time:start+d*travel});
+ }
+ events.sort((a,b)=>a.time-b.time);
+}
+function drop(point){
+ if(busy||won||broken||!available)return;
+ historyStack.push({lights:pearls.map(p=>p.on),charges:echoes.map(p=>p.stored)});
+ available--;busy=true;
+ echoes.forEach(p=>p.fired=false);
+ note(48);emit(point,performance.now(),radius);update();
+}
+function tick(now){
+ while(events.length&&events[0].time<=now){
+   const {p,time}=events.shift();
+   if(echoes.includes(p)){
+     if(p.fired)continue;
+     if(p.charge&&!p.stored){p.flash=time;p.stored=true;note(62);continue}
+     p.fired=true;p.stored=false;
+     if(p.out)emit(p.out,time+240,echoRadius,'#debaff');
+     else emit(p,time,echoRadius,p.charge?'#88dfff':'#ffe0a4');
+     note(p.out?74:p.charge?69:67);
+   }else{
+     if(p.shell&&p.on){
+       p.cracked=broken=true;p.flash=time;note(38);continue;
+     }
+     p.on=!p.on;
+     note(p.on?[72,76,79,81,84][pearls.indexOf(p)%5]:53);
+   }
+   p.flash=time;
+ }
+ rings=rings.filter(r=>now-r.start<r.reach*travel+fade);
+ if(busy&&!rings.length){
+   busy=false;won=!broken&&pearls.every(p=>p.on);
+   if(won){solved.add(index);note(60,1.6);note(79,1.6)}
+   update();
+ }
+}
+const backdrop=document.createElement('canvas');
+let topY,height;
+function resize(){
+ const rect=canvas.getBoundingClientRect(),scale=Math.min(3,devicePixelRatio)*rect.width/800;
+ height=800*rect.height/rect.width;topY=260-height/2;
+ canvas.width=backdrop.width=Math.round(800*scale);
+ canvas.height=backdrop.height=Math.round(height*scale);
+ for(const ctx of [c,backdrop.getContext('2d')])ctx.setTransform(scale,0,0,scale,0,-topY*scale);
+ const b=backdrop.getContext('2d');
+ const g=b.createRadialGradient(380,225,0,380,225,535);
+ g.addColorStop(0,'#153d42');g.addColorStop(.68,'#0b292f');g.addColorStop(1,'#081e26');
+ b.fillStyle=g;b.fillRect(0,topY,800,height);
+ // Thin bathymetric contours along opposite shores.
+ for(let side=0;side<2;side++){
+   b.save();if(side){b.translate(800,520);b.rotate(Math.PI)}
+   for(let i=0;i<26;i++){
+     b.beginPath();
+     for(let j=0;j<=160;j++){
+       const y=j/160*height;
+       const x=175-i*9-y*.46+26*Math.sin(y/57+i*.11)+11*Math.cos(y/22+i*.08)+30*Math.cos(y/103);
+       b.lineTo(x,topY+y);
+     }
+     b.strokeStyle=i%5?'#80c5b817':'#80c5b82a';b.lineWidth=.9;b.stroke();
+   }
+   b.restore();
+ }
+ let seed=713;
+ const random=()=> (seed=seed*16807%2147483647)/2147483647;
+ for(let i=0;i<850;i++){
+   b.fillStyle='rgba(180,231,218,'+random()*.27+')';
+   b.beginPath();b.arc(random()*800,topY+random()*height,random()*1.1,0,Math.PI*2);b.fill();
+ }
+}
+function circle(x,y,r,color,width=0){
+ c.beginPath();c.arc(x,y,r,0,Math.PI*2);
+ if(width){c.lineWidth=width;c.strokeStyle=color;c.stroke()}
+ else{c.fillStyle=color;c.fill()}
+}
+function halo(x,y,r,color){
+ const g=c.createRadialGradient(x,y,0,x,y,r);
+ g.addColorStop(0,color);g.addColorStop(1,'transparent');circle(x,y,r,g);
+}
+function drawLink({x,y,out,flash},now){
+ // Bend opposing threads away from one another.
+ const dx=out.x-x,dy=out.y-y;
+ const u=x+dx/2-dy*.26,v=y+dy/2+dx*.26;
+ const t=(now-flash)/240;
+ c.save();
+ c.strokeStyle='#c799eeaa';c.lineWidth=1.6;c.setLineDash([3,5]);
+ c.beginPath();c.moveTo(x,y);c.quadraticCurveTo(u,v,out.x,out.y);c.stroke();
+ c.setLineDash([]);
+ if(t>=0&&t<=1){
+   const a=1-t;
+   circle(a*a*x+2*a*t*u+t*t*out.x,a*a*y+2*a*t*v+t*t*out.y,6,'#f2dfff');
+ }
+ c.translate(out.x,out.y);
+ circle(0,0,13,'#142538');circle(0,0,11,'#e1bbff',2);
+ circle(0,0,5,'#e1bbff',1);
+ for(let i=0;i<6;i++){
+   c.rotate(Math.PI/3);
+   c.beginPath();c.moveTo(15,0);c.lineTo(21,0);c.stroke();
+ }
+ c.restore();
+}
+function drawDiamond({x,y,flash,charge,stored,out},now,breath){
+ const lit=now-flash<420;
+ const color=out?'#dfb5ff':charge?'#87dbff':'#ffcf83';
+ halo(x,y,46,color+(stored?'77':'36'));
+ c.save();c.translate(x,y);c.rotate(Math.PI/4);
+ c.fillStyle=out?'#372650':charge?'#102f4b':'#473c2b';
+ c.strokeStyle=color;c.lineWidth=2;
+ c.fillRect(-12,-12,24,24);c.strokeRect(-12,-12,24,24);
+ c.fillStyle=color;
+ if(charge){
+   c.rotate(-Math.PI/4);
+   for(const direction of [-1,1]){
+     c.beginPath();c.moveTo(-11,direction*2);c.lineTo(0,direction*13);c.lineTo(11,direction*2);c.closePath();
+     if((stored&&direction===1)||(!stored&&lit))c.fill();
+     else {c.lineWidth=1;c.stroke()}
+   }
+ }else c.fillRect(-4,-4,8,8);
+ c.restore();
+ circle(x,y,22+breath*3,color+(lit?'ff':'66'),lit?2:1);
+}
+function drawPearl({x,y,on,flash,shell,cracked},now,breath){
+ const f=Math.max(0,1-(now-flash)/480);
+ const edge=cracked?'#ff786b':shell?'#ffb19c':on?'#aaffdf':'#b7dcd5';
+ if(on)halo(x,y,59+breath*7,cracked?'#ff523977':'#63ffda88');
+ if(f){c.globalAlpha=f;circle(x,y,22+32*(1-f),on&&!cracked?'#bbffed':'#ff977a',2);c.globalAlpha=1}
+ if(shell){
+   c.save();c.translate(x,y);c.strokeStyle=edge;c.lineWidth=2.2;
+   for(let j=0;j<6;j++){
+     c.rotate(Math.PI/3);
+     c.beginPath();c.moveTo(-9,-18);c.lineTo(0,-23);c.lineTo(9,-18);c.stroke();
+   }
+   if(cracked){
+     c.beginPath();c.moveTo(-8,-13);c.lineTo(3,-2);c.lineTo(-4,3);c.lineTo(8,14);c.stroke();
+   }
+   c.restore();
+   if(cracked)return;
+ }else circle(x,y,19,edge,1.6);
+ circle(x,y,14,on?'#95ffde':'#09232b');
+ circle(x,y,on?9:4,on?'#effff2':shell?edge:'#80acae');
+ if(!shell&&!on)circle(x,y,23+breath*2,'#bfffff30',1);
+}
+function draw(now){
+ tick(now);
+ c.drawImage(backdrop,0,topY,800,height);
+ const breath=(1+Math.sin(now*.003))/2;
+ for(const p of echoes)if(p.out)drawLink(p,now);
+ if(aim&&!busy&&!won&&!broken&&available){
+   const {x,y}=aim;
+   circle(x,y,radius,'#ffeab108');
+   c.setLineDash([2,6]);circle(x,y,radius,'#ffdf9fb0',1.4);c.setLineDash([]);
+   for(const p of [...pearls,...echoes]){
+     if(Math.hypot(p.x-x,p.y-y)<=radius)circle(p.x,p.y,28,'#ffe4afbc',1.5);
+   }
+   circle(x,y,4,'#ffe4af');circle(x,y,10,'#ffe4af99',1);
+ }
+ for(const {x,y,start,reach,color} of rings){
+   if(now<start)continue;
+   const age=Math.max(0,now-start),r=Math.min(reach,age/travel);
+   c.globalAlpha=Math.min(1,(reach*travel+fade-age)/fade);
+   circle(x,y,r,color+'20');circle(x,y,r,color,2);
+   if(r>10)circle(x,y,r-10,color+'55',1);
+   circle(x,y,4,'#ffdfac');c.globalAlpha=1;
+ }
+ for(const p of echoes)drawDiamond(p,now,breath);
+ for(const p of pearls)drawPearl(p,now,breath);
+ requestAnimationFrame(draw);
+}
+function position(e){
+ const box=canvas.getBoundingClientRect();
+ return {x:(e.clientX-box.left)*800/box.width,y:topY+(e.clientY-box.top)*height/box.height};
+}
+canvas.onpointermove=e=>aim=position(e);
+canvas.onpointerleave=canvas.onpointercancel=()=>aim=null;
+canvas.onpointerdown=e=>{if(e.isPrimary)aim=position(e)};
+canvas.onpointerup=e=>{
+ if(!e.isPrimary||e.button!==0)return;
+ const p=position(e);
+ if(p.x>=0&&p.x<=800&&p.y>=topY&&p.y<=topY+height)drop(p);
+ if(e.pointerType==='touch')aim=null;
+};
+$('sound').onclick=()=>{
+ sound=!sound;$('sound').setAttribute('aria-pressed',sound);
+ $('waves').setAttribute('d',sound?'M16 8q4 4 0 8M19 5q7 7 0 14':'M16 9l6 6m0-6-6 6');note(72);
+};
+$('prev').onclick=()=>loadBoard(index-1);
+$('next').onclick=()=>loadBoard(index+1);
+$('reset').onclick=()=>loadBoard(index);
+$('undo').onclick=undo;
+$('action').onclick=()=>loadBoard(won?(index+1)%boards.length:index);
+boards.forEach((_,i)=>{
+ const b=document.createElement('button');
+ b.title='Puzzle '+(i+1);b.setAttribute('aria-label',b.title);b.onclick=()=>loadBoard(i);$('steps').append(b);
+});
+document.onkeydown=e=>{
+ if(e.altKey||e.ctrlKey||e.metaKey)return;
+ if(e.key==='r')loadBoard(index);
+ if(e.key==='z')undo();
+ if(e.target!==canvas)return;
+ if(e.key.startsWith('Arrow')||e.key===' '||e.key==='Enter'){
+   e.preventDefault();aim??={x:400,y:260};
+   const step=e.shiftKey?2:10;
+   if(e.key==='ArrowLeft')aim.x=Math.max(0,aim.x-step);
+   if(e.key==='ArrowRight')aim.x=Math.min(800,aim.x+step);
+   if(e.key==='ArrowUp')aim.y=Math.max(topY,aim.y-step);
+   if(e.key==='ArrowDown')aim.y=Math.min(topY+height,aim.y+step);
+   if(e.key===' '||e.key==='Enter'){
+     if(!$('action').hidden)$('action').click();else drop(aim);
+   }
+ }
+};
+function fromHash(){
+ const n=Number(location.hash.slice(1));
+ loadBoard(Number.isInteger(n)&&n>=1&&n<=boards.length?n-1:0);
+}
+window.onhashchange=fromHash;
+fromHash();resize();new ResizeObserver(resize).observe(canvas);requestAnimationFrame(draw);
+</script>
+</html>

@@ -1,0 +1,108 @@
+# Resonance
+
+*Working title · Game design notes · Contains discovery and ending spoilers*
+
+A first-person puzzle game about learning to see connections. You send a ripple across a shallow basin and watch a flower open. Hours later, standing on a hillside, you recognize the same arrangement in a garden you've walked through dozens of times. You try the same gesture. The garden answers.
+
+**The central discovery is that the player has been learning what counts as a puzzle.**
+
+[Play the 30-puzzle prototype](./resonance.html) · [Start at puzzle 11](./resonance.html#11)
+
+The standalone HTML prototype tests the puzzle mechanics. The 3D world, camera, environmental puzzles and story described here are design directions for the next stage.
+
+## What we want to preserve
+
+- **Resonance.** One gesture sends out a pulse. A handful of consistent rules lets a small action set off a chain of consequences.
+- **Perspective.** Changing where you stand can reveal a playable arrangement among familiar objects. Give players the pleasure of finding that view themselves.
+- **Interconnectedness.** Solving a puzzle changes the world. Much later, the player may understand what that change meant somewhere else.
+
+The player progresses primarily through knowledge. Wherever possible, let a curious player make a discovery early. If they recognize a pattern on their first visit and try the right gesture, reward them.
+
+## What the player does
+
+Explore freely in first person. Follow a sound, notice an unusual arrangement, walk closer. Interact with a small installation and the camera gently settles into a useful position. Aim a pulse, release it and watch the response. Experiment, undo, try again. Leave the view at any time and return to where you were standing.
+
+**There is no universal top-down puzzle view.** A basin might be easiest to read from above, a wall instrument face-on, a series of bells from an oblique angle across a courtyard. The objects stay in the world throughout. You might spot a solution before walking up to them.
+
+Early on, the camera does the work of finding a good vantage point. Eventually the player does that work. Keep the pulse gesture available during ordinary exploration from the beginning. Avoid announcing the change with a new ability, tutorial or special prompt.
+
+## The playable rules
+
+Each board gives the player a limited number of drops. A drop creates a circular wave. Each object responds when the wave reaches its center. Let every echo finish before checking the result. All pearls and shells must be lit, with no shell broken.
+
+| Object | What happens when a wave reaches it | Possible expression in the world |
+| --- | --- | --- |
+| Pearl | Toggles between lit and unlit on every hit. Some start lit. | A flower opens or closes |
+| Gold diamond | Emits another wave from its own position. | A bell rings or a crystal hums |
+| Coral shell | Lights on the first hit and breaks on the second. | A delicate glass blossom |
+| Blue split diamond | Stores one hit, then emits on the next. The charge can carry between drops. | A reservoir fills and spills |
+| Violet link | A hit at the inlet sends a wave from the distant outlet after a short delay. | Paired plants joined by visible roots |
+
+Each emitter can fire once per drop, keeping loops finite. Two waves reaching an ordinary pearl flip it twice, even if they arrive together. A charged diamond can receive both hits during one chain. Undo restores the state before the drop, including charges and broken shells.
+
+Puzzles 1–10 use the same reach for the initial wave and its echoes. From puzzle 11, the initial radius shrinks from 144 to 86 board units while echoes retain their original reach. This gives the player finer control in dense arrangements.
+
+## Two kinds of progression
+
+The player is learning how waves behave and where those rules apply. We can advance either idea while keeping the other familiar.
+
+| Stage | What the player encounters | What they might conclude |
+| --- | --- | --- |
+| Instruments | Stone basins, wall pieces and small fountains with assisted views | “I can play these objects.” |
+| Rooms | A viewing platform overlooking an entire greenhouse | “The whole room is the puzzle.” |
+| Perspective | A tower where scattered plants and structures fall into a familiar arrangement, with no camera assistance | “I can find the view myself.” |
+| Return | An overlook above several previously solved basins | “Those puzzles are pieces of another puzzle.” |
+| Landscape | A summit overlooking regions connected by waterways and sound | “I've seen this arrangement before.” |
+
+These are discovery beats, not mandatory gates. Plant the later discoveries in the scenery early. Leave room for players to find them in surprising orders.
+
+### A moment worth building toward
+
+Three basins in the starting garden glow softly after the player solves them. Each has already served a clear purpose. Water runs, a gate opens, a path becomes accessible.
+
+Much later, a hillside path brings the player above the garden. From one stretch of that path, the three glowing basins form a configuration they remember from an early lesson. Nothing takes control of the camera. There's no prompt.
+
+The player sends a pulse between them. The basins answer in familiar notes, now deep enough to carry across the valley. Water starts moving through a channel the player crossed hours ago.
+
+Give this discovery a simple solution. **One pulse can be enough when recognizing the puzzle is the hard part.**
+
+A possible ending takes this idea to its largest scale. From the summit, the first lesson appears again in the landscape. Design the opening arrangement and the distant view together so the resemblance is unmistakable in hindsight.
+
+## Teaching and difficulty
+
+Introduce each behavior through a small, readable experiment. Let a player try a plausible move, see why it failed, and test a new idea immediately. Keep shape, motion and sound recognizable across scales, even as a flower becomes a grove or a bell becomes a tower.
+
+In the first playtest, the opening ten puzzles went quickly. The last six were fun but difficult to predict. Following five or six interactions mentally may be asking too much. We haven't established a fixed limit.
+
+- Give each pair of mechanics more room before combining several of them.
+- Try making a demanding puzzle with only five or six objects.
+- Alternate intricate chains with simple discoveries in the environment.
+- If a chain is hard to follow, test inspecting one object's reach or replaying a drop slowly. A full prediction preview could give away the reasoning we want players to enjoy.
+
+## Place, sound and story
+
+Picture a quiet, abandoned botanical garden in early morning. Sunlit limestone, turquoise water, cypress trees, overgrown stairs and distant mountains in haze. A stylized, painterly 3D world with little visible interface. A trickle behind a wall invites exploration. Each pulse adds a note, and a distant answer can draw the player toward its source.
+
+The gardens gradually give way to wild terrain. A geometric basin becomes an overgrown pond, then a lake. Familiar relationships survive as the edges of the puzzle disappear.
+
+**Working story hypothesis.** At first, the instruments suggest that the people who lived here invented resonance. Their workshops contain experiments, unfinished models and carefully cultivated plants. Far beyond the gardens, the same behaviors occur in places untouched by construction. Perhaps the instruments were attempts to understand something already present in nature.
+
+Let the player reach that conclusion through play. A tiny working model in a workshop could reproduce the behavior of a valley they will discover much later. Leave who built the gardens and why they left open for now.
+
+## Next playable experiment
+
+Build one small first-person courtyard in Three.js. Keep the existing HTML puzzles available for testing rules independently.
+
+1. A path leads under an arch toward a shallow basin with one flower. The camera settles above the water when the player interacts.
+2. Solving it sends water along a dry channel. Its sound leads to a second installation built into a wall, viewed face-on.
+3. Solving the second opens a gate to a hillside path overlooking the courtyard.
+4. From the path, the two installations and a third landmark form a familiar pattern. Let the player try a pulse freely, without a prompt or camera lock.
+
+The experiment succeeds if players can read the same rules from different angles, follow a consequence through the space and feel that they discovered the overlook interaction themselves.
+
+### Questions the courtyard should answer
+
+- How does a player aim a pulse during free exploration using the same gesture they learned at an instrument?
+- When objects sit at different depths, does reach follow their apparent spacing from the player's viewpoint or their physical distance? Test a layout where the two interpretations disagree.
+- How much can the player move around the ideal viewpoint and still solve the puzzle? Give them enough room to feel clever without hunting for a precise pixel.
+- How do we signal a successful large-scale pulse while preserving the solved state and open paths of its smaller components?
