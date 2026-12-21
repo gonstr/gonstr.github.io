@@ -6,7 +6,7 @@ A first-person puzzle game about learning to see connections. You send a ripple 
 
 **The central discovery is that the player has been learning what counts as a puzzle.**
 
-[Play the 30-puzzle prototype](./resonance.html) · [Start at puzzle 11](./resonance.html#11)
+[Play the 50-puzzle prototype](./resonance.html) · [Jump to the chapter guide](#teaching-and-difficulty)
 
 The standalone HTML prototype tests the puzzle mechanics. The 3D world, camera, environmental puzzles and story described here are design directions for the next stage.
 
@@ -33,10 +33,13 @@ Each board gives the player a limited number of drops. A drop creates a circular
 | Object | What happens when a wave reaches it | Possible expression in the world |
 | --- | --- | --- |
 | Pearl | Toggles between lit and unlit on every hit. Some start lit. | A flower opens or closes |
-| Gold diamond | Emits another wave from its own position. | A bell rings or a crystal hums |
-| Coral shell | Lights on the first hit and breaks on the second. | A delicate glass blossom |
-| Blue split diamond | Stores one hit, then emits on the next. The charge can carry between drops. | A reservoir fills and spills |
-| Violet link | A hit at the inlet sends a wave from the distant outlet after a short delay. | Paired plants joined by visible roots |
+| Diamond | Emits another wave from its own position. | A bell rings or a crystal hums |
+| Segmented shell | Lights on the first hit and breaks on the second. | A delicate glass blossom |
+| Split diamond | Stores one hit, then emits on the next. The charge can carry between drops. | A reservoir fills and spills |
+| Remote diamond with a dashed thread | A hit at the inlet sends a wave from the distant outlet after a short delay. | Paired plants joined by visible roots |
+| Wall | Stops a wave wherever the straight path to an object crosses the wall. A remote thread can carry energy across it. | A stone screen or a garden wall |
+
+Gold marks a resonator, turquoise marks a pearl, and red marks a broken shell. The white aiming preview shows where a player's drop will reach. Hovering highlights one step of the chain. The fine lines show which objects a wave can reach. The dashed thread connects a remote inlet to its outlet.
 
 Each emitter can fire once per drop, keeping loops finite. Two waves reaching an ordinary pearl flip it twice, even if they arrive together. A charged diamond can receive both hits during one chain. Undo restores the state before the drop, including charges and broken shells.
 
@@ -72,12 +75,19 @@ A possible ending takes this idea to its largest scale. From the summit, the fir
 
 Introduce each behavior through a small, readable experiment. Let a player try a plausible move, see why it failed, and test a new idea immediately. Keep shape, motion and sound recognizable across scales, even as a flower becomes a grove or a bell becomes a tower.
 
-In the first playtest, the opening ten puzzles went quickly. The last six were fun but difficult to predict. Following five or six interactions mentally may be asking too much. We haven't established a fixed limit.
+Each chapter uses ten boards to teach one idea. Start with a clear response, repeat it with a small change, then combine it with an earlier rule. The Roman numerals select chapters and the ten dots select boards within the current chapter.
 
-- Give each pair of mechanics more room before combining several of them.
-- Try making a demanding puzzle with only five or six objects.
-- Alternate intricate chains with simple discoveries in the environment.
-- If a chain is hard to follow, test inspecting one object's reach or replaying a drop slowly. A full prediction preview could give away the reasoning we want players to enjoy.
+| Chapter | What the player can discover | What to watch for in a playtest |
+| --- | --- | --- |
+| [I · Resonators, 1–10](./resonance.html#1) | A wave can start another wave. A pearl hit twice returns to its initial state. | Can the player explain why a pearl briefly lit up and went dark? |
+| [II · Fragile pearls, 11–20](./resonance.html#11) | The segmented pearl must receive exactly one hit. On 12 and 13 one pearl changes its starting state. On 15 and 16 the same shell sits between two resonators. | Does the player start protecting the shell from both their own drop and later echoes? |
+| [III · Charged resonators, 21–30](./resonance.html#21) | The split diamond counts arrivals. On 21–23 there are two drops. On 24–26 the same two hits must come from a single drop and its echoes. | Does the player recognize a half-filled diamond and predict which wave will fill it? |
+| [IV · Remote resonators, 31–40](./resonance.html#31) | A wave starts at the far end of a thread. Practice each end separately before adding a charged diamond. | Can the player trace one remote effect before trying the two-link finale? |
+| [V · Walls, 41–50](./resonance.html#41) | A wave casts a shadow. The same pair of pearls takes two drops on 41 and one on 42. Later, barriers protect fragile shells and a thread crosses a wall. | Can the player use the shadow deliberately and predict which echoes get through a gap? |
+
+**Difficulty target.** In the earlier 30-board playtest, a large board with independent groups was easier to understand than smaller boards with several long-range interactions. The former puzzle 25 is now puzzle 40, the only two-link board. Use it as the upper difficulty reference for now. Give players simpler discoveries again at the start of each chapter.
+
+A solved board alone tells us little about understanding. Watch whether players can predict an outcome on the next variation. If they rely on repeated guesses, try a simpler pair of layouts that isolates the confusing interaction.
 
 ## Place, sound and story
 
