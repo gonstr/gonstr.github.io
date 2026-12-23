@@ -25,7 +25,7 @@ canvas{display:block;width:100%;aspect-ratio:800/520;touch-action:none;cursor:cr
 #drops i.used{background:transparent;box-shadow:none}
 #action{position:absolute;bottom:5%;left:50%;transform:translateX(-50%);border:1px solid #ecce9a91;color:#ffe0b0;background:#11282c;width:auto;padding:0 24px;border-radius:25px;letter-spacing:.06em;white-space:nowrap}
 #action:hover{background:#294044}
-[hidden]{display:none}
+[hidden]{display:none!important}
 
 #reset{display:flex;gap:7px;width:auto;padding:0 8px;border-radius:9px;font-size:13px}
 #reset kbd{font:600 12px system-ui;color:#ffe0ad;border:1px solid #826f51;border-radius:5px;padding:2px 6px}
@@ -300,8 +300,8 @@ function tick(now){
  // Keep the second wave clipped until it has passed. Only the next drop crosses.
  for(const ring of rings){
    if(ring.impact!==undefined&&now>=ring.impact){
-     board.hitAt=ring.impact;
-     board.fadeTime=Math.min(420,ring.start+ring.reach*travel+fade-ring.impact);
+     board.hitAt=board.damage===1?ring.start+ring.reach*travel:ring.impact;
+     board.fadeTime=Math.min(420,ring.start+ring.reach*travel+fade-board.hitAt);
      ring.impact=undefined;
      board.damage++;
      note(board.damage===1?83:90,.45);
