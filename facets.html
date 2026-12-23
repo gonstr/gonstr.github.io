@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Facets</title>
+<style>
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:#101f25;color:#f5f3e8;font:15px system-ui;display:grid;place-items:center;min-height:100svh}
+main{width:min(96vw,890px);padding:8px 0;--size:min(94vw,720px,max(260px,100svh - 202px))}
+header,footer,nav,.tools,h1{display:flex;align-items:center}
+header,footer{justify-content:space-between;height:64px;padding:0 6px}
+h1{font:normal clamp(24px,4vw,34px) Georgia,serif;letter-spacing:.035em;gap:10px;margin:0}
+svg{width:21px;height:21px;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linejoin:round;stroke-linecap:round}
+h1 svg{width:34px;height:34px;color:#ffd166}
+button,a{font:inherit;color:#b4cdd3;border:0;background:none;cursor:pointer;display:grid;place-items:center;text-decoration:none}
+button{padding:0;width:40px;height:40px;border-radius:50%}
+button:disabled{opacity:.25;cursor:default}
+button:enabled:hover,a:hover{color:white;background:#ffffff0d}
+:focus-visible{outline:2px solid #ffd166;outline-offset:1px}
+#lab,#reset{font-size:13px;border-radius:8px;padding:7px;width:auto}
+#reset{display:flex;gap:6px}
+kbd{font:600 12px system-ui;color:#ffda99;border:1px solid #826f51;border-radius:5px;padding:2px 6px}
+#sound[aria-pressed=false] #waves{display:none}
+#field{position:relative;display:grid;place-items:center;height:calc(var(--size) + 48px);border-radius:18px;background:#244856}
+#stage{width:var(--size)}
+canvas{display:block;cursor:crosshair;touch-action:none}
+#field.solved #stage{transform:translateY(-20px);transition:transform .35s .2s}
+#action{position:absolute;bottom:8px;left:50%;transform:translateX(-50%);width:auto;height:38px;padding:0 24px;border-radius:22px;background:#11282c;border:1px solid #78e8bca1;color:#93f2cd;letter-spacing:.05em;white-space:nowrap;animation:appear .24s .38s backwards}
+#action:hover{background:#18383b}
+@keyframes appear{from{opacity:0;translate:0 6px;pointer-events:none}}
+@media(prefers-reduced-motion:reduce){#field.solved #stage{transition:none}#action{animation:none}}
+#chapters button{width:32px;height:34px;font:15px Georgia,serif}
+#chapters [aria-pressed=true]{background:#ffe0ad12;color:#ffe0ad}
+#steps{width:min(38%,330px)}
+#steps button{width:10%}
+#steps button:before{content:'';width:7px;height:7px;border:1px solid #719097;border-radius:50%}
+#steps .done:before{background:#78e8bc;border-color:#78e8bc}
+#steps [aria-current=true]:before{outline:1px solid #ffda99;outline-offset:3px;border-color:#ffda99}
+#chapters .done{color:#78e8bc}
+#counter{color:#ffda99;font-size:13px;letter-spacing:.1em;font-variant-numeric:tabular-nums}
+#status{position:absolute;clip-path:inset(100%);width:1px;height:1px;overflow:hidden}
+@media(max-width:870px){
+ main{--size:min(94vw,max(260px,100svh - 238px))}
+ footer{flex-wrap:wrap;height:auto;max-width:620px;margin:auto;padding:4px 0}
+ #steps{order:3;width:100%;max-width:400px;margin:auto}
+}
+@media(max-width:510px){
+ #chapters{width:100%;justify-content:space-around}
+ #chapters button{width:10%}
+ #steps{order:1;width:calc(100% - 119px)}
+ #paging{order:2}
+ #paging button{width:28px}
+ #counter{letter-spacing:0}
+ header{padding:0}
+ h1{gap:5px}h1 svg{width:26px}
+ #reset span{display:none}
+ #lab{padding:4px}
+ .tools button{width:33px}
+}
+</style>
+<main>
+<header>
+<h1><svg viewBox="0 0 36 36" aria-hidden="true"><path d="M3 12 12 3H29L34 17 20 33 4 29Z M3 12 34 17 M12 3 20 33 M4 29 29 3"/></svg>Facets</h1>
+<div class="tools">
+<a hidden id="lab" href="facets-lab.html">Lab ↗</a>
+<button id="undo" title="Undo (Z)" aria-label="Undo" aria-keyshortcuts="Z"><svg viewBox="0 0 24 24"><path d="M9 5 4 10l5 5M4 10h10q6 0 6 6v3"/></svg></button>
+<button id="reset" aria-label="Restart" aria-keyshortcuts="R"><kbd>R</kbd><span>to restart</span></button>
+<button id="sound" title="Toggle sound" aria-label="Sound" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3z"/><path id="waves" d="M16 8q4 4 0 8M19 5q7 7 0 14"/></svg></button>
+</div>
+</header>
+<div id="field">
+<div id="stage"><canvas aria-label="Click or tap a grid line to cut the piece"></canvas></div>
+<button id="action" hidden></button>
+</div>
+<footer>
+<nav id="chapters" aria-label="Chapters"></nav>
+<nav id="steps" aria-label="Puzzles in this chapter"></nav>
+<nav id="paging" aria-label="Puzzle navigation">
+<button id="back" aria-label="Previous puzzle"><svg viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></svg></button>
+<span id="counter"></span>
+<button id="next" aria-label="Next puzzle"><svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></button>
+</nav>
+</footer>
+<div id="status" role="status"></div>
+</main>
+<script src="facets-geometry.js"></script>
+<script src="facets-levels.js"></script>
+<script src="facets.js"></script>
+</html>

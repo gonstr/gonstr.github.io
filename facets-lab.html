@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Facets Lab</title>
+<link rel="stylesheet" href="resonance-lab.css">
+<style>
+main{max-width:1050px}
+header{margin-bottom:16px}
+svg{fill:none;stroke:currentColor;stroke-width:1.55;stroke-linejoin:round}
+canvas{cursor:crosshair}
+#stage{max-width:min(100%,calc(100vh - 166px));margin:auto;width:100%}
+aside{padding-top:18px}
+small{color:var(--gold);text-transform:uppercase;letter-spacing:.16em;font-size:11px}
+h2{font:normal 28px Georgia;margin:6px 0 10px}
+#answer{display:flex;gap:10px;align-items:center}
+#answer span{flex:1;text-align:center}
+#result{line-height:1.5;margin:8px 0}
+#status{max-width:62%}
+#next.ready{color:var(--mint);border-color:var(--mint)}
+#share{padding-top:14px;margin-top:12px}
+#chapters{margin-top:14px}
+#steps button{padding:10px 0}
+#tools svg{width:20px;height:20px;flex:none}
+#tools button{background-color:#244856}
+#tools .clue{color:var(--gold);font-size:16px}
+#tools .frame{border:2px solid #ffcb88}
+#tools .wide{width:20px;height:10px}
+#tools .tall{width:10px;height:20px}
+#tools .ring{border:2px solid #79e6ff;border-radius:50%}
+#tools .inner{border-color:#ffad98}
+#tools .inner:after{content:'';background:#ffad98;width:5px;height:5px;border-radius:50%}
+#tools button{padding:7px 10px}
+#toolHelp{margin:6px 0;min-height:42px}
+#mirror{width:52%}
+#chapters{gap:5px}
+#tools{gap:5px}
+#chapters button{padding:7px 5px}
+#tools button[aria-pressed=true]{border-color:var(--mint)}
+#goal{margin:8px 0}
+nav a{padding:8px 11px}
+@media(max-width:800px){#stage{max-width:100%}aside{padding:0}section{gap:18px}.bar{margin-top:3px}}
+</style>
+<main>
+<header><h1><svg viewBox="0 0 36 36" aria-hidden="true"><path d="M3 12 12 3H29L34 17 20 33 4 29Z M3 12 34 17 M12 3 20 33 M4 29 29 3"/></svg>Facets Lab</h1>
+<nav><a id="play" href="#1">Puzzles</a><a id="editor" href="#editor">Editor</a></nav></header>
+<section>
+<div id="stage">
+<canvas width="1296" height="1296" aria-label="Choose a horizontal or vertical grid line to separate black and white dots"></canvas>
+<div class="bar"><span id="status" role="status"></span><button id="undo">Undo</button><button id="reset"><kbd>R</kbd>Restart</button></div>
+</div>
+<aside>
+<div id="game">
+<small id="counter"></small><h2></h2>
+<p id="goal">Separate black from white. Each cut crosses one piece.</p>
+<div id="puzzles">
+<div class="pair" id="chapters"></div>
+<div id="steps"></div>
+<div class="pair"><button id="back">← Previous</button><button id="next">Next →</button></div>
+<button id="duplicate">Edit a copy</button>
+</div>
+<button id="return" class="primary">Back to editor</button>
+</div>
+<div id="edit">
+<small>Level editor</small>
+<div class="row"><h2>Draft</h2><button id="new">New board</button></div>
+<div class="pair size">
+<label>Columns<select id="cols"></select></label>
+<label>Rows<select id="rows"></select></label>
+</div>
+<label>Cut limit<select id="limit"></select></label>
+<div id="tools" class="pair">
+<button><i class="w"></i>White</button><button><i class="b"></i>Black</button>
+<button>White star</button><button>Black star</button>
+<button>1 side</button><button>2 sides</button>
+<button>3 sides</button><button>4 sides</button>
+<button><i class="frame"></i>Square</button><button><i class="frame wide"></i>Wide</button>
+<button><i class="frame tall"></i>Tall</button><button><i class="ring"></i>Blue ring</button>
+<button><i class="ring inner"></i>Coral ring</button><button>Sprout</button>
+<button>Twins</button><button>Cancel</button>
+<button><i class="clue">◆</i>Diamond</button><button>↔ Move</button><button>× Erase</button>
+</div>
+<label class="size">Mirror<select id="mirror"><option value="">Off</option><option value="vertical">Left / right</option><option value="horizontal">Top / bottom</option></select></label>
+<p id="toolHelp"></p>
+<button class="primary" id="test">Play draft</button>
+</div>
+<button id="show">Show solution</button>
+<p id="result" role="status"></p>
+<div id="answer" hidden><button id="less">−</button><span></span><button id="more">+</button></div>
+<div id="share" class="pair"><button id="copy">Copy level</button><button id="import">Import</button></div>
+<p id="notice" role="status"></p>
+</aside>
+</section>
+<footer><a href="resonance.html">← Resonance</a><a id="standalone" href="facets.html">Play Facets ↗</a><button id="sound" class="link">Sound on</button></footer>
+</main>
+<dialog><form method="dialog"><h2>Level JSON</h2><textarea aria-label="Level JSON"></textarea><p id="error"></p>
+<div class="row"><button>Close</button><button type="button" id="load">Load level</button></div></form></dialog>
+<script src="facets-geometry.js"></script>
+<script src="facets-levels.js"></script>
+<script src="facets.js"></script>
+</html>

@@ -25,11 +25,11 @@ canvas{display:block;width:100%;aspect-ratio:800/520;touch-action:none;cursor:cr
 #drops i.used{background:transparent;box-shadow:none}
 #action{position:absolute;bottom:5%;left:50%;transform:translateX(-50%);border:1px solid #ecce9a91;color:#ffe0b0;background:#11282c;width:auto;padding:0 24px;border-radius:25px;letter-spacing:.06em;white-space:nowrap}
 #action:hover{background:#294044}
-[hidden]{display:none}
+[hidden]{display:none!important}
 /* local-only */
 #solution{width:auto;height:34px;border-radius:10px;border:1px solid #486061;font-size:13px;padding:0 11px;white-space:nowrap}
 #solution[aria-pressed=true]{color:#ffdea2;border-color:#dfba7b}
-@container (max-width:540px){
+@container (max-width:790px){
  header:has(#solution){flex-wrap:wrap;height:auto;gap:6px;padding-block:6px}
  .tools:has(#solution){width:100%;justify-content:space-between;flex-wrap:wrap}
 }
@@ -193,6 +193,23 @@ const solutions=localPlay?[
 ]:null;
 let showingSolution=false;
 if(localPlay){
+ const lab=document.createElement('a');
+ lab.href='witness-lab.html';
+ lab.textContent='The Witness Lab ↗';
+ lab.style.cssText='color:#edc583;font-size:13px;white-space:nowrap';
+ const regions=lab.cloneNode();
+ regions.href='wave-regions.html';
+ regions.textContent='Wave Regions ↗';
+ const links=document.createElement('div');
+ links.style.cssText='display:flex;flex-wrap:wrap;justify-content:center;gap:6px 16px';
+ const field=lab.cloneNode();
+ field.href="wave-field.html";
+ field.textContent="Wave Field ↗";
+ const facets=lab.cloneNode();
+ facets.href="facets.html";
+ facets.textContent="Facets ↗";
+ links.append(lab,regions,field,facets);
+ document.querySelector('h1').after(links);
  const button=document.createElement('button');
  button.id='solution';
  button.onclick=()=>{
@@ -344,8 +361,8 @@ function tick(now){
  // Keep the second wave clipped until it has passed. Only the next drop crosses.
  for(const ring of rings){
    if(ring.impact!==undefined&&now>=ring.impact){
-     board.hitAt=ring.impact;
-     board.fadeTime=Math.min(420,ring.start+ring.reach*travel+fade-ring.impact);
+     board.hitAt=board.damage===1?ring.start+ring.reach*travel:ring.impact;
+     board.fadeTime=Math.min(420,ring.start+ring.reach*travel+fade-board.hitAt);
      ring.impact=undefined;
      board.damage++;
      note(board.damage===1?83:90,.45);
