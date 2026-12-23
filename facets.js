@@ -1,5 +1,7 @@
 const $=s=>document.querySelector(s),canvas=$('canvas'),ctx=canvas.getContext('2d');
-const lab=!!$('#tools');
+// The Ginkgo build sets this flag at compile time to drop all lab code.
+const local=!window.FACETS_PLAYER_ONLY;
+const lab=local&&!!$('#tools');
 const gold='#ffd166',ivory='#f5f3e8',ink='#080d11',mint='#78e8bc';
 const blank=()=>({facets:2,cols:4,rows:4,limit:2,dots:[],diamonds:[]});
 const storage='facets-grid-draft',winStorage='facets-grid-wins';
@@ -14,7 +16,7 @@ const valid=b=>b?.facets===2&&integer(b.cols,2,8)&&integer(b.rows,2,8)&&integer(
   Array.isArray(p)&&p.length===3&&integer(p[0],0,b.cols-1)&&integer(p[1],0,b.rows-1)&&
   integer(p[2],0,15)&&!b.dots.slice(0,i).some(q=>same(p,q)))&&
  pairTypes.every(t=>b.dots.filter(p=>p[2]===t).length<=2);
-let draft=lab&&JSON.parse(localStorage.getItem(storage))||blank();
+let draft=lab?(JSON.parse(localStorage.getItem(storage))||blank()):null;
 const wins=new Set(JSON.parse(localStorage.getItem(winStorage)||'[]'));
 // Preserve earned wins for boards that moved or changed names.
 const moved={'Pinwheel':4,'Nightfall':15,'Borrowed light':13,'Room for two':14,'Far apart':17};
@@ -118,7 +120,7 @@ function draw(){
  ctx.clearRect(-pad,-pad,cols+2*pad,rows+2*pad);
  ctx.lineCap='round';
  if((!editing&&!won)||step)drawCounter();
- const preview=step?solution.slice(0,step):null;
+ const preview=lab&&step?solution.slice(0,step):null;
  const size=Math.max(cols,rows)+2*pad,width=size/200;
  const finish=won&&!preview?(animation?.finish??1):0;
  ctx.globalAlpha=1-finish;
@@ -187,18 +189,18 @@ function draw(){
    ctx.font='bold '+size*1.3+'px system-ui';ctx.fillText(i+1,...p);
   }));
  }else if(hover){
-  if(editing&&drag?.edge)diamond(hover,radius*.83,ivory);
-  else if(editing)symbol([...hover,draft.dots[drag.i][2]],radius,gold);
+  if(lab&&editing&&drag?.edge)diamond(hover,radius*.83,ivory);
+  else if(lab&&editing)symbol([...hover,draft.dots[drag.i][2]],radius,gold);
   else for(const cut of expand(hover))line(cut,ivory,width*1.8);
  }
 }
 function status(msg){
- $('#status').textContent=msg||(step?'Solution preview':editing?(draft.dots.length+(draft.diamonds?.length||0))+' symbols':won?'Puzzle solved':
+ $('#status').textContent=msg||(lab&&step?'Solution preview':lab&&editing?(draft.dots.length+(draft.diamonds?.length||0))+' symbols':won?'Puzzle solved':
   failure?'Resetting…':hover?'Click to cut':'Click or tap a grid line');
  $('#status').classList.toggle('win',won&&!step);
 }
 function update(){
- $('#undo').disabled=editing?!history.length:!cuts.length;
+ $('#undo').disabled=lab&&editing?!history.length:!cuts.length;
  $('#reset').hidden=editing;
  if(lab)updateLab();
  else{
@@ -226,7 +228,8 @@ function updateLab(){
 
 }
 function hide(){
- worker?.terminate();worker=null;solution=null;step=0;if(lab)$('#result').textContent='';
+ if(!lab)return;
+ worker?.terminate();worker=null;solution=null;step=0;$('#result').textContent='';
 }
 function clearFailure(){
  if(!failure)return;
@@ -259,20 +262,21 @@ function sizeCanvas(){
 }
 function load(){
  const route=location.hash.slice(1);
- if(!lab&&(route==='editor'||route==='test')){
+ if(local&&!lab&&(route==='editor'||route==='test')){
   location.replace('facets-lab.html#'+route);
   return;
  }
- testing=route==='test'&&ready();editing=route==='editor'||(route==='test'&&!testing);
+ testing=lab&&route==='test'&&ready();
+ editing=lab&&(route==='editor'||(route==='test'&&!testing));
  if(!editing&&!testing)index=Math.max(0,Math.min(levels.length-1,(parseInt(route)||1)-1));
- board=editing||testing?draft:levels[index];
+ board=lab&&(editing||testing)?draft:levels[index];
  $('#back').disabled=!index;
  [...$('#chapters').children].forEach((b,i)=>b.setAttribute('aria-pressed',i===Math.floor(index/10)));
  if(lab)loadLab();
  else{
   $('#counter').textContent=String(index+1).padStart(2,'0')+' / '+levels.length;
   $('#next').disabled=index===levels.length-1;
-  $('#lab').href='facets-lab.html#'+(index+1);
+  if(local)$('#lab').href='facets-lab.html#'+(index+1);
  }
  pad=Math.max(board.cols,board.rows)*.085;
  const aspect=(board.cols+2*pad)/(board.rows+2*pad);
@@ -431,7 +435,7 @@ canvas.onpointerdown=e=>{
  if(drag||e.button!==0)return;
  if(step||worker){hide();update();return}
  const p=pos(e);
- if(editing){
+ if(lab&&editing){
   const q=edgeAt(p),j=q?(draft.diamonds||[]).findIndex(d=>same(q,d)):-1;
   const edge=tool===diamondTool||(tool===moveTool||tool===eraseTool)&&j>=0&&Math.hypot(q[0]-p[0],q[1]-p[1])<.25;
   drag={id:e.pointerId,edge,i:edge?j:draft.dots.findIndex(d=>same(cell(p),d))};
@@ -449,7 +453,7 @@ canvas.onpointerdown=e=>{
 canvas.onpointermove=e=>{
  if(step||won||worker||drag&&drag.id!==e.pointerId)return;
  const p=pos(e);
- if(editing){
+ if(lab&&editing){
   if(drag&&tool!==eraseTool&&(drag.edge||drag.i>=0)){hover=drag.edge?edgeAt(p):cell(p);draw()}
   return;
  }
@@ -464,14 +468,14 @@ canvas.onpointerup=e=>{
  if(drag?.id!==e.pointerId)return;
  const p=pos(e),cut=drag.cut;
  clearHover();
- if(editing)editAt(drag.edge?edgeAt(p):cell(p));
+ if(lab&&editing)editAt(drag.edge?edgeAt(p):cell(p));
  drag=null;
  if(cut&&sameCut(cut,pick(p)))commit(cut,p);
  else{status();draw()}
 };
 canvas.onpointercancel=()=>{drag=null;leave()};
 function undo(){
- if(editing){if(history.length)save(history.pop(),false);return}
+ if(lab&&editing){if(history.length)save(history.pop(),false);return}
  clearFailure();
  hide();stopAnimation();clearHover();cuts.pop();won=false;
  pieces=cuts.reduce(applyCut,[first(board)]);update();
@@ -485,10 +489,16 @@ function selectTool(n){
  'Tap cells to place symbols. Drag to move them.';
  tool=n;[...$('#tools').children].forEach((b,i)=>b.setAttribute('aria-pressed',n===i));
 }
+function goToPuzzle(number){
+ // In the embedded player, Back should close the game in a single step.
+ if(window.self===window.top){location.hash=number;return}
+ window.history.replaceState(null,'','#'+number);
+ load();
+}
 if(lab)initLab();
 else{
- $('#lab').hidden=!['localhost','127.0.0.1','[::1]',''].includes(location.hostname);
- $('#action').onclick=()=>location.hash=(index+1)%levels.length+1;
+ if(local)$('#lab').hidden=!['localhost','127.0.0.1','[::1]',''].includes(location.hostname);
+ $('#action').onclick=()=>goToPuzzle((index+1)%levels.length+1);
 }
 chapterNames.forEach((name,i)=>{
  const button=document.createElement('button');
@@ -497,14 +507,14 @@ chapterNames.forEach((name,i)=>{
  button.title=name;button.setAttribute('aria-label',name);
  $('#chapters').append(button);
 });
-[...$('#chapters').children].forEach((b,i)=>b.onclick=()=>{if(i!==Math.floor(index/10))location.hash=i*10+1});
+[...$('#chapters').children].forEach((b,i)=>b.onclick=()=>{if(i!==Math.floor(index/10))goToPuzzle(i*10+1)});
 levels.forEach((b,i)=>{
  const button=document.createElement('button');if(lab)button.textContent=i+1;
  button.title=(i+1)+' · '+b.name;button.setAttribute('aria-label',button.title);
- button.onclick=()=>location.hash=i+1;$('#steps').append(button);
+ button.onclick=()=>goToPuzzle(i+1);$('#steps').append(button);
 });
-$('#back').onclick=()=>location.hash=index;
-$('#next').onclick=()=>location.hash=(index+1)%levels.length+1;
+$('#back').onclick=()=>goToPuzzle(index);
+$('#next').onclick=()=>goToPuzzle((index+1)%levels.length+1);
 $('#undo').onclick=undo;$('#reset').onclick=restart;
 $('#sound').onclick=()=>{
  sound=!sound;

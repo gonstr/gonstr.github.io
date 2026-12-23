@@ -193,23 +193,11 @@ const solutions=localPlay?[
 ]:null;
 let showingSolution=false;
 if(localPlay){
- const lab=document.createElement('a');
- lab.href='witness-lab.html';
- lab.textContent='The Witness Lab ↗';
- lab.style.cssText='color:#edc583;font-size:13px;white-space:nowrap';
- const regions=lab.cloneNode();
- regions.href='wave-regions.html';
- regions.textContent='Wave Regions ↗';
- const links=document.createElement('div');
- links.style.cssText='display:flex;flex-wrap:wrap;justify-content:center;gap:6px 16px';
- const field=lab.cloneNode();
- field.href="wave-field.html";
- field.textContent="Wave Field ↗";
- const facets=lab.cloneNode();
- facets.href="facets.html";
- facets.textContent="Facets ↗";
- links.append(lab,regions,field,facets);
- document.querySelector('h1').after(links);
+ const facets=document.createElement('a');
+ facets.href='facets.html';
+ facets.textContent='Facets ↗';
+ facets.style.cssText='color:#edc583;font-size:13px;white-space:nowrap';
+ document.querySelector('h1').after(facets);
  const button=document.createElement('button');
  button.id='solution';
  button.onclick=()=>{

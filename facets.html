@@ -19,7 +19,7 @@ button{padding:0;width:40px;height:40px;border-radius:50%}
 button:disabled{opacity:.25;cursor:default}
 button:enabled:hover,a:hover{color:white;background:#ffffff0d}
 :focus-visible{outline:2px solid #ffd166;outline-offset:1px}
-#lab,#reset{font-size:13px;border-radius:8px;padding:7px;width:auto}
+#reset,.tools a{font-size:13px;border-radius:8px;padding:7px;width:auto}
 #reset{display:flex;gap:6px}
 kbd{font:600 12px system-ui;color:#ffda99;border:1px solid #826f51;border-radius:5px;padding:2px 6px}
 #sound[aria-pressed=false] #waves{display:none}
@@ -56,7 +56,7 @@ canvas{display:block;cursor:crosshair;touch-action:none}
  header{padding:0}
  h1{gap:5px}h1 svg{width:26px}
  #reset span{display:none}
- #lab{padding:4px}
+ .tools a{padding:4px}
  .tools button{width:33px}
 }
 </style>
@@ -64,7 +64,7 @@ canvas{display:block;cursor:crosshair;touch-action:none}
 <header>
 <h1><svg viewBox="0 0 36 36" aria-hidden="true"><path d="M3 12 12 3H29L34 17 20 33 4 29Z M3 12 34 17 M12 3 20 33 M4 29 29 3"/></svg>Facets</h1>
 <div class="tools">
-<a hidden id="lab" href="facets-lab.html">Lab ↗</a>
+<!-- local-only --><a hidden id="lab" href="facets-lab.html">Lab ↗</a><!-- end-local -->
 <button id="undo" title="Undo (Z)" aria-label="Undo" aria-keyshortcuts="Z"><svg viewBox="0 0 24 24"><path d="M9 5 4 10l5 5M4 10h10q6 0 6 6v3"/></svg></button>
 <button id="reset" aria-label="Restart" aria-keyshortcuts="R"><kbd>R</kbd><span>to restart</span></button>
 <button id="sound" title="Toggle sound" aria-label="Sound" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3z"/><path id="waves" d="M16 8q4 4 0 8M19 5q7 7 0 14"/></svg></button>

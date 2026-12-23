@@ -236,22 +236,23 @@ test('Kevin uses the standard solo guide without a setup selector or use limit',
   }
 });
 
-test('Resonance opens only from its own Ginkgo spore', async () => {
-  await visit('/#resonance');
-  expect(host.querySelector('.resonance-spore, iframe')).toBeNull();
+test.each(['Resonance', 'Facets'])('%s opens only from its own Ginkgo spore', async name => {
+  const id = name.toLowerCase();
+  await visit('/#' + id);
+  expect(host.querySelector('.secret-spore, iframe')).toBeNull();
   await visit('/ginko/');
-  expect(host.querySelectorAll('.secret-spore')).toHaveLength(3);
+  expect(host.querySelectorAll('.secret-spore')).toHaveLength(4);
   expect(host.querySelector('iframe')).toBeNull();
-  act(() => host.querySelector('[aria-label="Play Resonance"]').click());
-  expect(window.location.hash).toBe('#resonance');
-  expect(host.querySelector('iframe')).toHaveAttribute('src', '/ginko/resonance.html');
+  act(() => host.querySelector(`[aria-label="Play ${name}"]`).click());
+  expect(window.location.hash).toBe('#' + id);
+  expect(host.querySelector('iframe')).toHaveAttribute('src', `/ginko/${id}.html`);
   expect(host.querySelector('.secret-spore')).toBeNull();
 });
 
-test('a direct Resonance link closes onto the leaf', async () => {
-  await visit('/ginko/#resonance');
-  act(() => host.querySelector('[aria-label="Close Resonance"]').click());
+test.each(['Resonance', 'Facets'])('a direct %s link closes onto the leaf', async name => {
+  await visit('/ginko/#' + name.toLowerCase());
+  act(() => host.querySelector(`[aria-label="Close ${name}"]`).click());
   expect(window.location.pathname).toBe('/ginko/');
   expect(window.location.hash).toBe('');
-  expect(host.querySelector('.resonance-spore')).toBeTruthy();
+  expect(host.querySelector(`.${name.toLowerCase()}-spore`)).toBeTruthy();
 });

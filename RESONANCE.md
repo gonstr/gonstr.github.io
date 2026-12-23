@@ -6,7 +6,7 @@ A first-person puzzle game about learning to see connections. You send a ripple 
 
 **The central discovery is that the player has been learning what counts as a puzzle.**
 
-[Play the 50-puzzle prototype](./resonance.html) · [Facets](./facets.html) · [Facets Lab](./facets-lab.html) · [Wave Field](./wave-field.html) · [Wave Regions](./wave-regions.html) · [The Witness Lab](./witness-lab.html) · [Jump to the chapter guide](#teaching-and-difficulty)
+[Play the 50-puzzle prototype](./resonance.html) · [Facets](./facets.html) · [Facets Lab](./facets-lab.html) · [Jump to the chapter guide](#teaching-and-difficulty)
 
 The standalone HTML prototype tests the puzzle mechanics. The 3D world, camera, environmental puzzles and story described here are design directions for the next stage.
 
@@ -122,6 +122,8 @@ The experiment succeeds if players can read the same rules from different angles
 
 ## Facets
 
+The gold dot on Anna’s Ginkgo page opens Facets. Run a static server from the repository root to use the local editor at `facets-lab.html#editor`. The Ginkgo build includes the game only.
+
 [Start with Separation](./facets.html), [try Pairs](./facets.html#11), [Diamonds](./facets.html#21), [Shapes](./facets.html#31), [Neighbours](./facets.html#41), [Sprouts](./facets.html#51), [Mirrors](./facets.html#61), [Twins](./facets.html#71), [Exceptions](./facets.html#81) or [build a board in Facets Lab](./facets-lab.html#editor). Each cut follows a horizontal or vertical grid line across a single rectangular piece. Empty pieces are allowed.
 
 - In puzzles 1–10, separate black dots from white dots. The first boards shift the dividing line away from the centre before changing its direction. The first four boards take one cut, the next four take two, and the last pair takes three and four.
@@ -141,43 +143,3 @@ Hover over a grid line to preview the segment. Click or tap to cut it. Press R t
 Triangles remain available for custom boards in the lab. Each triangle counts one side formed by a cut. The editor supports two to eight rows and columns and a limit of one to ten cuts. Only diamonds sit outside cell centres. In the version 2 JSON format, each entry in `dots` gives the zero-based column, row and symbol type (0 for a white dot, 1 for a black dot, 2 for a white star, 3 for a black star, 4–7 for one to four triangles, 8–10 for square, wide and tall frames, and 11–12 for blue and coral rings, 13 for a sprout, 14 for a twin and 15 for cancellation). Set `mirror` to `vertical` for left/right reflection, `horizontal` for top/bottom reflection or `null` for none. The optional `diamonds` array holds grid-edge midpoints. Exactly one coordinate must be a half-integer. The solver considers reflected pieces together. When a cut separates matching rings or twins, it remembers the geometry needed to test those pairs across the cut. Drafts and completed puzzles stay in local browser storage.
 
 Run `node --test facets.test.cjs` to replay the 90 solutions, check the chapter difficulty limits and compare the solver with exhaustive search on small boards.
-
-## Wave Field
-
-[Play 15 rooms](./wave-field.html). Move one or two continuous sources to keep all the pearl rings green together. White pearls need vibration, gold pearls need stronger vibration, and black pearls need quiet. An amber diamond is a fixed source. Dashed outlines limit placement.
-
-The simulation uses a damped wave equation with reflective stone and absorbing pool edges. Each pearl measures vibration across a full period. Every change allows the waves to travel before the puzzle checks for sustained success. The numbered rooms cover propagation, openings, reflection, interference and silence.
-
-## Wave Regions
-
-[Play 15 puzzles](./wave-regions.html#1) or [build a level](./wave-regions.html#editor).
-
-Drop a wave anywhere. Its circle stays on the board. Two pearls share a region if exactly the same waves reached their centers. All untouched pearls share the outside region. A black pearl and a white pearl must have at least one wave that reached only one of the pair.
-
-Puzzles 6–10 add gold rings that need at least one hit and coral crosses that must stay untouched. Puzzles 11–15 add lavender pearls that need exactly two hits.
-
-The editor checks every whole-unit drop position and groups positions that reach the same pearls. It counts solutions using the fewest drops, ignoring drop order. This lets you check how many different strategies work while leaving room to aim. Copy a level to share it as JSON.
-
-## The Witness Lab
-
-[Build a level](./witness-lab.html#editor) or [play the 15 examples](./witness-lab.html#1). The Witness Lab is independent of the 50 original Resonance puzzles.
-
-Drag from any gold start to any mint exit, connecting neighboring pegs horizontally or vertically. Keep dragging to chain steps. Tap any peg with Start to add or remove a starting point. Finish points stay on the rim. At least one of each must remain. Retrace a span to undo it. Each peg can be used once. There is no bend limit. **R** restarts a playtest and **Z** undoes one move or edit.
-
-| Mark | Where it goes | Rule |
-| --- | --- | --- |
-| Black or white dot | Cell center | Each region may contain only one color. Keep the string clear of the dots. |
-| White stroke | Edge midpoint | Trace the stroke along its axis, in either direction. |
-| Gap | Edge midpoint | The string stops at the missing section. |
-
-**Lines** follows the direction of the selected edge. **Gap** removes a section of the same length.
-
-**Solvable?** checks the current board. **Show solution** numbers the pegs along one valid route. The checker reuses a verified solution if one exists. Otherwise it searches only the four neighboring pegs at each step. Large boards can take a long time to rule out. Stopping the search leaves the result unknown. Editing the board cancels the search and clears the route.
-
-The editor keeps one local draft. **Test puzzle** plays the current board. Solving it records a route, which a later edit clears. **Copy level** exports compact JSON with an optional solution. **Import** reopens a level. Keep a copy of each board you want to save before starting another.
-
-The format uses cell counts for columns and rows. Coordinates count right and down from the upper-left peg at `[0,0]`. Half steps indicate midpoints. Version 2 stores all starts and ends. Importing older drafts keeps compatible marks and removes diagonal requirements, crossings and obsolete solutions. This example requires a horizontal span and has a gap at the top.
-
-```json
-{"stringLab":2,"cols":2,"rows":2,"starts":[[0,1],[0,2]],"ends":[[2,1],[2,2]],"horizontal":[[1.5,1]],"gaps":[[1.5,0]]}
-```

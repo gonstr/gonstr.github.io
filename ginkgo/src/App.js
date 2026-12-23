@@ -265,12 +265,12 @@ function Spores({ brightness }) {
   );
 }
 
-// Keep the three drifting targets in separate bands of the sky.
+// Keep the four drifting targets in separate bands of the sky.
 function SecretSpore({ kind, label, onClick }) {
-  const start = { guide: 12, resonance: 44, game: 76 }[kind];
+  const start = { guide: 7, resonance: 30, facets: 54, game: 77 }[kind];
   function drift() {
     return {
-      left: start + Math.random() * 12 + '%',
+      left: start + Math.random() * 10 + '%',
       top: 28 + Math.random() * 57 + '%',
       '--drift-x': (Math.random() - .5) * 8 + 'vw',
       '--drift-y': -8 - Math.random() * 9 + 'vh',
@@ -291,7 +291,9 @@ function SecretSpore({ kind, label, onClick }) {
       <span className="secret-seed"><span className="spore-glow" /></span>
       <svg viewBox="0 0 44 44" aria-hidden="true" fill="none" stroke="currentColor"
         strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8">
-        {kind === 'resonance' ? (
+        {kind === 'facets' ? (
+          <path d="M6 16 15 7H33L39 21 24 38 7 34Z M6 16 39 21 M15 7 24 38 M7 34 33 7" />
+        ) : kind === 'resonance' ? (
           <>
             <circle cx="22" cy="22" r="17" />
             <circle cx="22" cy="22" r="11" stroke="#69e8d2" />
@@ -320,6 +322,7 @@ const Editor = process.env.NODE_ENV === 'development' ? lazy(() => import('./Cou
 const GUIDE_HASH = '#flight';
 const GAME_HASH = '#discgolf';
 const RESONANCE_HASH = '#resonance';
+const FACETS_HASH = '#facets';
 
 function App() {
   const path = window.location.pathname.replace(/(?:\/index\.html|\/)$/, '');
@@ -363,7 +366,8 @@ function Ginkgo() {
   const [debugTimeIdx, setDebugTimeIdx] = useState(4);
   const [overrideTime, setOverrideTime] = useState(null);
   const [hash, setHash] = useState(() => window.location.hash);
-  const overlayOpen = hash === GUIDE_HASH || hash === GAME_HASH || hash === RESONANCE_HASH;
+  const puzzle = hash === FACETS_HASH ? 'Facets' : hash === RESONANCE_HASH ? 'Resonance' : null;
+  const overlayOpen = hash === GUIDE_HASH || hash === GAME_HASH || !!puzzle;
 
   useEffect(() => {
     const onHash = () => setHash(window.location.hash);
@@ -467,6 +471,7 @@ function Ginkgo() {
         <>
           <SecretSpore kind="guide" label="Disc flight guide" onClick={() => openOverlay(GUIDE_HASH)} />
           <SecretSpore kind="resonance" label="Play Resonance" onClick={() => openOverlay(RESONANCE_HASH)} />
+          <SecretSpore kind="facets" label="Play Facets" onClick={() => openOverlay(FACETS_HASH)} />
           <SecretSpore kind="game" label="Play disc golf" onClick={() => openOverlay(GAME_HASH)} />
         </>
       )}
@@ -474,10 +479,10 @@ function Ginkgo() {
         {hash === GUIDE_HASH && <FlightGuide onClose={closeOverlay} />}
         {hash === GAME_HASH && <DiscGolfGame special onClose={closeOverlay} />}
       </Suspense>
-      {hash === RESONANCE_HASH && (
-        <div className="resonance-overlay">
-          <button type="button" onClick={closeOverlay} aria-label="Close Resonance">← Ginkgo</button>
-          <iframe title="Resonance" src="/ginko/resonance.html" />
+      {puzzle && (
+        <div className="puzzle-overlay">
+          <button type="button" onClick={closeOverlay} aria-label={`Close ${puzzle}`}>← Ginkgo</button>
+          <iframe title={puzzle} src={`/ginko/${puzzle.toLowerCase()}.html`} />
         </div>
       )}
       {debugMode && (

@@ -24,3 +24,8 @@ yarn-error.log*
 
 # Generated from the standalone puzzle prototype
 /public/ginko/resonance.html
+
+/public/ginko/facets.html
+/public/ginko/facets.js
+/public/ginko/facets-geometry.js
+/public/ginko/facets-levels.js
