@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Facets — Room I</title>
+<style>
+body{margin:0;overflow:hidden;background:#050c1b;color:white;font:12px system-ui,sans-serif}
+canvas{display:block;touch-action:none}
+#border{position:fixed;inset:0;pointer-events:none;border:6px solid white;opacity:0;transition:opacity .3s}
+.interacting #border{opacity:1}
+#hint{opacity:0;pointer-events:none;position:fixed;bottom:4%;width:100%;text-align:center;letter-spacing:.06em;transition:opacity .18s}
+button{cursor:pointer;color:#78e8bc;background:none;border:none;font:inherit;letter-spacing:.12em;padding:20px}
+#controls{position:fixed;right:14px;top:14px;display:flex;gap:2px;z-index:1}
+#controls button{padding:10px;color:#a1dcec;opacity:.69;transition:opacity .2s}
+#controls button:hover,#controls button:focus-visible{opacity:1;color:white}
+#controls #bypass[aria-pressed=true]{color:#78e8bc;opacity:1}
+#controls svg{display:block;width:18px;height:18px;fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.6}
+#music[aria-pressed=true] .waves,#music[aria-pressed=false] .cross{display:none}
+</style>
+<body>
+<div id="controls">
+ <button id="music" aria-label="Mute music" aria-pressed="false" title="Mute music">
+  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3Z"/><path class="waves" d="M16 9q3 3 0 6M19 6q6 6 0 12"/><path class="cross" d="m16 10 5 5m0-5-5 5"/></svg>
+ </button>
+ <button id="reset" aria-label="Reset room" aria-keyshortcuts="R" title="Reset room (R)">
+  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5v5h5M4 10a8 8 0 1 1 1.5 7"/></svg>
+ </button>
+</div>
+<div id="border"></div>
+<div id="hint">Space to interact</div>
+<script type="importmap">{"imports":{"three":"../ginkgo/node_modules/three/build/three.module.js"}}</script>
+<script type="module" src="room.js"></script>
+</body></html>
